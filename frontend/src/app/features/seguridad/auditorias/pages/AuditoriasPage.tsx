@@ -81,7 +81,6 @@ const Auditorias = () => {
                 icono={<Shield />}
                 seccion="Seguridad"
                 titulo="Auditorías"
-                detalle="Quién hizo qué y cuándo: los cambios importantes, los inicios de sesión y los intentos fallidos"
             />
 
             {error && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}

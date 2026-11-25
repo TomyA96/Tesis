@@ -6,7 +6,7 @@ import type { Pagina } from "./ventasService";
     el backend al hacer cada acción: desde acá solo se leen.
 */
 
-export const MODULOS = ["Seguridad", "Eventos", "Entradas", "Finanzas", "Catálogos"] as const;
+export const MODULOS = ["Seguridad", "Eventos", "Administración"] as const;
 export type Modulo = (typeof MODULOS)[number];
 
 export interface UsuarioAuditoria {

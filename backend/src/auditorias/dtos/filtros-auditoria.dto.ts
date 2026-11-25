@@ -23,7 +23,7 @@ export class FiltrosAuditoriaDto {
 
     @IsOptional()
     @Transform(vacioAUndefined)
-    @IsIn(MODULOS, { message: 'El módulo no es válido' })
+    @IsIn(MODULOS, { message: 'El área no es válida' })
     modulo?: Modulo;
 
     // "si": solo las que salieron bien; "no": solo los fracasos (logins fallidos y accesos denegados)

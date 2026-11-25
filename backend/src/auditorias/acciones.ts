@@ -1,7 +1,7 @@
 /*
     Catálogo de acciones de la auditoría: cada código que se guarda en
     Auditoria.codigo, con el nombre que ve el usuario y el módulo al que
-    pertenece (para filtrar en la pantalla de Auditorías).
+    pertenece (el filtro "Área" de la pantalla de Auditorías).
 
     Está en el código y no en una tabla porque cada acción la escribe el
     propio backend: agregar una acción nueva es agregar una línea acá y
@@ -13,7 +13,8 @@
     código para poder filtrar, por ejemplo, todas las cancelaciones.
 */
 
-export const MODULOS = ['Seguridad', 'Eventos', 'Entradas', 'Finanzas', 'Catálogos'] as const;
+// Son las secciones del menú donde se hace cada acción (Informes no cambia nada y lo de Operaciones queda en sus propias tablas)
+export const MODULOS = ['Seguridad', 'Eventos', 'Administración'] as const;
 export type Modulo = (typeof MODULOS)[number];
 
 const accion = (nombre: string, modulo: Modulo) => ({ nombre, modulo });
@@ -50,47 +51,47 @@ export const ACCIONES = {
     'jornadas.finalizar': accion('Finalizar jornada', 'Eventos'),
     'jornadas.reprogramar': accion('Reprogramar jornada', 'Eventos'),
 
-    // Entradas (lotes) y tickets
-    'entradas.crear': accion('Crear lote de entradas', 'Entradas'),
-    'entradas.editar': accion('Editar lote de entradas', 'Entradas'),
-    'entradas.eliminar': accion('Eliminar lote de entradas', 'Entradas'),
-    'entradas.publicar': accion('Publicar lote de entradas', 'Entradas'),
-    'entradas.habilitar': accion('Habilitar lote de entradas', 'Entradas'),
-    'entradas.deshabilitar': accion('Deshabilitar lote de entradas', 'Entradas'),
-    'entradas.anular': accion('Anular lote de entradas', 'Entradas'),
-    'entradas.imprimir': accion('Imprimir lote de entradas', 'Entradas'),
-    'entradas.configurarBoleteria': accion('Configurar boletería', 'Entradas'),
-    'tickets.anular': accion('Anular tickets', 'Entradas'),
+    // Entradas (lotes), tickets, puntos de venta, rendiciones y devoluciones
+    'entradas.crear': accion('Crear lote de entradas', 'Eventos'),
+    'entradas.editar': accion('Editar lote de entradas', 'Eventos'),
+    'entradas.eliminar': accion('Eliminar lote de entradas', 'Eventos'),
+    'entradas.publicar': accion('Publicar lote de entradas', 'Eventos'),
+    'entradas.habilitar': accion('Habilitar lote de entradas', 'Eventos'),
+    'entradas.deshabilitar': accion('Deshabilitar lote de entradas', 'Eventos'),
+    'entradas.anular': accion('Anular lote de entradas', 'Eventos'),
+    'entradas.imprimir': accion('Imprimir lote de entradas', 'Eventos'),
+    'entradas.configurarBoleteria': accion('Configurar boletería', 'Eventos'),
+    'tickets.anular': accion('Anular tickets', 'Eventos'),
 
-    // Finanzas
-    'gastos.crear': accion('Registrar gasto', 'Finanzas'),
-    'gastos.editar': accion('Editar gasto', 'Finanzas'),
-    'gastos.eliminar': accion('Eliminar gasto', 'Finanzas'),
-    'ingresos.crear': accion('Registrar ingreso', 'Finanzas'),
-    'ingresos.editar': accion('Editar ingreso', 'Finanzas'),
-    'ingresos.eliminar': accion('Eliminar ingreso', 'Finanzas'),
-    'rendiciones.registrar': accion('Registrar rendición', 'Finanzas'),
-    'reembolsos.registrar': accion('Cargar solicitud de reembolso', 'Finanzas'),
-    'reembolsos.aprobar': accion('Aprobar reembolso', 'Finanzas'),
-    'reembolsos.rechazar': accion('Rechazar reembolso', 'Finanzas'),
-    'compras.reenviar': accion('Reenviar entradas por mail', 'Finanzas'),
+    // Gastos e ingresos, rendiciones, devoluciones y reenvío de entradas
+    'gastos.crear': accion('Registrar gasto', 'Administración'),
+    'gastos.editar': accion('Editar gasto', 'Administración'),
+    'gastos.eliminar': accion('Eliminar gasto', 'Administración'),
+    'ingresos.crear': accion('Registrar ingreso', 'Administración'),
+    'ingresos.editar': accion('Editar ingreso', 'Administración'),
+    'ingresos.eliminar': accion('Eliminar ingreso', 'Administración'),
+    'rendiciones.registrar': accion('Registrar rendición', 'Eventos'),
+    'reembolsos.registrar': accion('Cargar solicitud de reembolso', 'Eventos'),
+    'reembolsos.aprobar': accion('Aprobar reembolso', 'Eventos'),
+    'reembolsos.rechazar': accion('Rechazar reembolso', 'Eventos'),
+    'compras.reenviar': accion('Reenviar entradas por mail', 'Eventos'),
 
-    // Catálogos
-    'productos.crear': accion('Crear producto', 'Catálogos'),
-    'productos.editar': accion('Editar producto', 'Catálogos'),
-    'productos.eliminar': accion('Eliminar producto', 'Catálogos'),
-    'rubros.crear': accion('Crear rubro', 'Catálogos'),
-    'rubros.editar': accion('Editar rubro', 'Catálogos'),
-    'rubros.eliminar': accion('Eliminar rubro', 'Catálogos'),
-    'proveedores.crear': accion('Crear proveedor', 'Catálogos'),
-    'proveedores.editar': accion('Editar proveedor', 'Catálogos'),
-    'proveedores.eliminar': accion('Eliminar proveedor', 'Catálogos'),
-    'fuentes.crear': accion('Crear fuente de ingreso', 'Catálogos'),
-    'fuentes.editar': accion('Editar fuente de ingreso', 'Catálogos'),
-    'fuentes.eliminar': accion('Eliminar fuente de ingreso', 'Catálogos'),
-    'puntosVenta.crear': accion('Crear punto de venta', 'Catálogos'),
-    'puntosVenta.editar': accion('Editar punto de venta', 'Catálogos'),
-    'puntosVenta.eliminar': accion('Eliminar punto de venta', 'Catálogos'),
+    // Catálogos y puntos de venta
+    'productos.crear': accion('Crear producto', 'Administración'),
+    'productos.editar': accion('Editar producto', 'Administración'),
+    'productos.eliminar': accion('Eliminar producto', 'Administración'),
+    'rubros.crear': accion('Crear rubro', 'Administración'),
+    'rubros.editar': accion('Editar rubro', 'Administración'),
+    'rubros.eliminar': accion('Eliminar rubro', 'Administración'),
+    'proveedores.crear': accion('Crear proveedor', 'Administración'),
+    'proveedores.editar': accion('Editar proveedor', 'Administración'),
+    'proveedores.eliminar': accion('Eliminar proveedor', 'Administración'),
+    'fuentes.crear': accion('Crear fuente de ingreso', 'Administración'),
+    'fuentes.editar': accion('Editar fuente de ingreso', 'Administración'),
+    'fuentes.eliminar': accion('Eliminar fuente de ingreso', 'Administración'),
+    'puntosVenta.crear': accion('Crear punto de venta', 'Eventos'),
+    'puntosVenta.editar': accion('Editar punto de venta', 'Eventos'),
+    'puntosVenta.eliminar': accion('Eliminar punto de venta', 'Eventos'),
 } as const;
 
 export type CodigoAccion = keyof typeof ACCIONES;

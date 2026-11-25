@@ -37,5 +37,25 @@ export const jwtSecret = (): string => {
 */
 export const frontendUrl = () => (process.env.FRONTEND_URL?.trim() || 'http://localhost:5173').replace(/\/+$/, '');
 
+/*
+    Cuántos servidores intermedios (proxies) hay delante del backend
+    (TRUST_PROXY del .env). Sirve para que la auditoría guarde la IP real de
+    cada usuario: con un intermediario (Nginx, Render...), las conexiones
+    llegan desde él y la IP del usuario viene en la cabecera X-Forwarded-For.
+
+    Vacío o 0 (en la PC, o publicado sin intermediario): se usa la IP de la
+    conexión y la cabecera se ignora. No se debe poner si no hay intermediario:
+    cualquiera podría mandar esa cabecera y registrar una IP inventada.
+*/
+export const proxiesDeConfianza = (): number => {
+    const valor = process.env.TRUST_PROXY?.trim();
+    if (!valor) return 0;
+    const cantidad = Number(valor);
+    if (!Number.isInteger(cantidad) || cantidad < 0) {
+        throw new Error(`TRUST_PROXY tiene que ser la cantidad de servidores intermedios (por ejemplo 1), no "${valor}"`);
+    }
+    return cantidad;
+};
+
 // Cuánto dura una sesión (JWT_EXPIRES_IN del .env, por ejemplo "8h" o "30m"). Si no está, 8 horas
 export const jwtDuracion = () => (process.env.JWT_EXPIRES_IN?.trim() || '8h') as JwtSignOptions['expiresIn'];

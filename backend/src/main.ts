@@ -6,12 +6,15 @@ import { errorDeValidacion } from './utils/mensajes-validacion';
 import { FiltroErrores } from './utils/filtro-errores';
 import { RechazarNulosPipe } from './utils/rechazar-nulos.pipe';
 import { PrismaService } from './prisma/prisma.service';
-import { frontendUrl } from './utils/configuracion';
+import { frontendUrl, proxiesDeConfianza } from './utils/configuracion';
 import { join } from 'path';
 import { NestExpressApplication } from '@nestjs/platform-express';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  // Con un servidor intermedio delante, la IP del usuario viene en una cabecera (ver utils/configuracion.ts)
+  app.set('trust proxy', proxiesDeConfianza());
 
   app.enableCors({
     // Solo se aceptan pedidos de la página del sistema: FRONTEND_URL del .env (ver utils/configuracion.ts)

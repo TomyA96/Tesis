@@ -25,7 +25,6 @@ const InformeGeneralEventoPage = () => {
     const ocupacion = capacidad === 0 ? null : (asistentes / capacidad) * 100;
     // Lo que está pasando ahora: se muestra aparte, no entra en los totales
     const enCurso = jornadas.filter((j) => estaEnVivo(j.situacion));
-    const ingresosEnCurso = enCurso.reduce((suma, j) => suma + j.entradas.asistentes, 0);
 
     /*
         De los que compraron entrada para una jornada que ya pasó, cuántos
@@ -84,11 +83,6 @@ const InformeGeneralEventoPage = () => {
                     titulo="Asistencia"
                     valor={asistentes.toLocaleString("es-AR")}
                     badge={ocupacion === null ? undefined : `Ocupación ${formatoPorcentaje(ocupacion)}`}
-                    descripcion={
-                        enCurso.length === 0
-                            ? undefined
-                            : `${textoSituacionJornada[enCurso[0].situacion]}: ${ingresosEnCurso.toLocaleString("es-AR")} ingresos hasta ahora (se suman al terminar)`
-                    }
                 />
             </section>
 

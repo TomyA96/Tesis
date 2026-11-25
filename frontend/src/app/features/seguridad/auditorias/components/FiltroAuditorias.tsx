@@ -40,7 +40,7 @@ const FiltroAuditorias = ({ opciones, filtros, texto, onTexto, onCambio, onLimpi
                 ]}
             />
             <Select
-                label="Módulo"
+                label="Área"
                 name="modulo"
                 value={filtros.modulo ?? ""}
                 onChange={(e) => onCambio({ modulo: oIndefinido(e.target.value) as Modulo | undefined })}
