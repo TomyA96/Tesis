@@ -6,8 +6,11 @@ import { UpdateEventoDto } from './dtos/update.evento.dto';
 import { ImagenEventoService } from '../imagen-evento/imagen-evento.service';
 import { JornadasService } from '../jornadas/jornadas.service';
 import { limiteVentaOnline } from '../jornadas/utils/venta-online';
-import { anularTicketsSinVender, ticketsSinRendir } from '../entradas/utils/tickets';
+import { anularTicketsSinVender, limiteReservaVencida, ticketsSinRendir } from '../entradas/utils/tickets';
 import { generarDevolucionesPorCancelacion } from '../reembolsos/utils/devoluciones';
+import { AvisosService } from '../avisos/avisos.service';
+import { describirCambios, detalleEdicion, registrarAuditoria } from '../auditorias/registrar';
+import type { CodigoAccion } from '../auditorias/acciones';
 
 // Cuántos días después de su fecha original se sigue mostrando al público una jornada cancelada
 const DIAS_CANCELADA_VISIBLE = 7;
@@ -16,7 +19,12 @@ type ConJornadas = { jornadas: { fechaHoraInicio: Date; fechaHoraFin: Date }[] }
 
 @Injectable()
 export class EventosService {
-    constructor(private prisma: PrismaService, private imagenEventoService: ImagenEventoService, private jornada: JornadasService) {}
+    constructor(
+        private prisma: PrismaService,
+        private imagenEventoService: ImagenEventoService,
+        private jornada: JornadasService,
+        private avisos: AvisosService,
+    ) {}
 
     /*
         El estado del evento se guarda y lo decide el organizador (publicar,
@@ -138,14 +146,14 @@ export class EventosService {
                         entradas: {
                             /*
                                 Un lote sin tickets a la venta está agotado y no se ofrece.
-                                Una reserva vencida cuenta como libre: se libera recién
-                                cuando alguien compra (ver liberarReservasVencidas).
+                                Una reserva vencida cuenta como libre: al comprar se
+                                revisa y se libera si no se pagó.
                             */
                             where: {
                                 estado: 'Disponible', habilitada: true, esFisica: false,
                                 tickets: { some: { OR: [
                                     { estado: 'Disponible' },
-                                    { estado: 'Reservado', orden: { expiraEn: { lte: new Date() } } },
+                                    { estado: 'Reservado', orden: { expiraEn: { lte: limiteReservaVencida() } } },
                                 ] } },
                             },
                             select: { id: true, descripcion: true, precio: true },
@@ -178,10 +186,23 @@ export class EventosService {
         // Fin posterior al inicio, inicio futuro y sin superposición entre las jornadas del evento
         this.jornada.validarFechasNuevas(jornadas);
 
-        return this.prisma.evento.create({
-            data: { ...evento, jornadas: { create: jornadas } },
-            include: { jornadas: this.jornadasOrdenadas }
+        return this.prisma.$transaction(async (tx) => {
+            const creado = await tx.evento.create({
+                data: { ...evento, jornadas: { create: jornadas } },
+                include: { jornadas: this.jornadasOrdenadas }
+            });
+            await registrarAuditoria(tx, {
+                codigo: 'eventos.crear',
+                descripcion: `Creó el evento "${creado.nombre}" con ${creado.jornadas.length} jornada(s)`,
+                tabla: 'Eventos',
+                idRegistro: creado.id,
+            });
+            return creado;
         });
+    }
+
+    private auditar(tx: Prisma.TransactionClient, codigo: CodigoAccion, idEvento: number, descripcion: string) {
+        return registrarAuditoria(tx, { codigo, descripcion, tabla: 'Eventos', idRegistro: idEvento });
     }
 
     async updateEvento(id: number, data: UpdateEventoDto) {
@@ -194,7 +215,14 @@ export class EventosService {
             throw new ConflictException('No se puede modificar un evento finalizado');
         }
 
-        return this.prisma.evento.update({ where: { id }, data });
+        return this.prisma.$transaction(async (tx) => {
+            const actualizado = await tx.evento.update({ where: { id }, data });
+            await this.auditar(tx, 'eventos.editar', id, detalleEdicion(
+                `el evento "${evento.nombre}"`,
+                describirCambios(evento, data, { nombre: 'Nombre', descripcion: 'Descripción' }),
+            ));
+            return actualizado;
+        });
     }
 
     async removeEvento(id: number) {
@@ -224,7 +252,9 @@ export class EventosService {
         return this.prisma.$transaction(async (tx) => {
             await tx.entrada.deleteMany({ where: { jornada: { idEvento: id } } });
             await tx.jornada.deleteMany({ where: { idEvento: id } });
-            return tx.evento.delete({ where: { id } });
+            const eliminado = await tx.evento.delete({ where: { id } });
+            await this.auditar(tx, 'eventos.eliminar', id, `Eliminó el evento "${evento.nombre}" (estaba en borrador)`);
+            return eliminado;
         });
     }
 
@@ -285,6 +315,9 @@ export class EventosService {
             for (const jornada of completas) {
                 await this.jornada.publicarEnTransaccion(tx, jornada.id);
             }
+            await this.auditar(tx, 'eventos.publicar', id,
+                `Publicó el evento "${evento.nombre}": ${completas.length} jornada(s) publicada(s)` +
+                (incompletas > 0 ? `, ${incompletas} incompleta(s) quedaron en borrador` : ''));
         });
         return this.obtenerEvento(id);
     }
@@ -299,13 +332,20 @@ export class EventosService {
         if (evento.estado !== 'Activo') {
             throw new ConflictException('Solo se pueden suspender las jornadas de un evento Activo');
         }
-        const suspendidas = await this.prisma.jornada.updateMany({
-            where: { idEvento: id, estado: 'Activo' },
-            data: { estado: 'Suspendido' }
+        const idsSuspendidas = await this.prisma.$transaction(async (tx) => {
+            const activas = await tx.jornada.findMany({ where: { idEvento: id, estado: 'Activo' }, select: { id: true } });
+            const suspendidas = await tx.jornada.updateMany({
+                where: { id: { in: activas.map((j) => j.id) }, estado: 'Activo' },
+                data: { estado: 'Suspendido' }
+            });
+            if (suspendidas.count === 0) {
+                throw new ConflictException('El evento no tiene jornadas activas para suspender');
+            }
+            await this.auditar(tx, 'eventos.suspender', id, `Suspendió el evento "${evento.nombre}": ${suspendidas.count} jornada(s) suspendida(s)`);
+            return activas.map((j) => j.id);
         });
-        if (suspendidas.count === 0) {
-            throw new ConflictException('El evento no tiene jornadas activas para suspender');
-        }
+        // Ya guardado: el aviso a los compradores online (un mail por compra, con todas sus jornadas)
+        this.avisos.avisarSuspension(idsSuspendidas);
 
         return this.obtenerEvento(id);
     }
@@ -334,6 +374,9 @@ export class EventosService {
         await this.prisma.$transaction(async (tx) => {
             await this.resolverBorradores(tx, id, descartarBorradores);
             await tx.evento.update({ where: { id }, data: { estado: 'Finalizado' } });
+            const borradores = evento.jornadas.filter((j) => j.estado === 'Borrador').length;
+            await this.auditar(tx, 'eventos.finalizar', id,
+                `Finalizó el evento "${evento.nombre}"` + (borradores > 0 ? ` (descartó ${borradores} jornada(s) en borrador)` : ''));
         });
         return this.obtenerEvento(id);
     }
@@ -447,7 +490,11 @@ export class EventosService {
             await anularTicketsSinVender(tx, idsACancelar);
             await generarDevolucionesPorCancelacion(tx, idsACancelar);
             await tx.jornada.updateMany({ where: { id: { in: idsACancelar } }, data: { estado: 'Cancelado' } });
+            await this.auditar(tx, 'eventos.cancelar', id,
+                `Canceló el evento "${evento.nombre}": ${idsACancelar.length} jornada(s) cancelada(s), con sus tickets sin vender anulados y las devoluciones generadas`);
         });
+        // Ya guardado: el aviso a los compradores online de que su devolución quedó registrada
+        this.avisos.avisarCancelacion(idsACancelar);
         return this.obtenerEvento(id);
     }
 

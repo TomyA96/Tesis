@@ -1,4 +1,5 @@
-import { IsArray, IsInt } from 'class-validator';
+import { IsArray } from 'class-validator';
+import { EsId } from '../../utils/validaciones';
 
 /*
     La lista completa de productos que tiene que quedar asignada al evento.
@@ -6,6 +7,6 @@ import { IsArray, IsInt } from 'class-validator';
 */
 export class AsignarProductosDto {
     @IsArray()
-    @IsInt({ each: true })
+    @EsId({ each: true })
     idsProductos!: number[];
 }

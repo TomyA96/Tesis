@@ -6,8 +6,11 @@ import { UpdateJornadaDto } from './dtos/update.jornada.dto';
 import { ReprogramarJornadaDto } from './dtos/reprogramar.jornada.dto';
 import { hallarSuperposiciones, seSuperponen, type Tramo } from './utils/superposicion';
 import { faltantesParaPublicar } from './utils/publicacion';
-import { anularTicketsSinVender, lugaresOcupados, publicarLoteOnline } from '../entradas/utils/tickets';
+import { anularTicketsSinVender, lugaresOcupados, publicarLoteOnline, revalidarUsados } from '../entradas/utils/tickets';
 import { generarDevolucionesPorCancelacion } from '../reembolsos/utils/devoluciones';
+import { AvisosService } from '../avisos/avisos.service';
+import { describirCambios, detalleEdicion, fechaHora, registrarAuditoria, simple } from '../auditorias/registrar';
+import type { CodigoAccion } from '../auditorias/acciones';
 
 // Una jornada en Borrador y lo que le falta para publicarse (vacío = está completa)
 export type RevisionJornada = {
@@ -21,13 +24,26 @@ export type RevisionJornada = {
 
 @Injectable()
 export class JornadasService {
-    constructor(private prisma: PrismaService) {}
+    constructor(
+        private prisma: PrismaService,
+        private avisos: AvisosService,
+    ) {}
 
     findAllByEvento(idEvento: number) {
         return this.prisma.jornada.findMany({
             where: { idEvento },
             orderBy: { fechaHoraInicio: 'asc' }
         });
+    }
+
+    // «la jornada "Sábado" del 21/11/26 20:00 del evento "Fiesta"»: los ids no le dicen nada a quien lee la auditoría
+    private async describir(db: Prisma.TransactionClient, j: { nombre: string | null; fechaHoraInicio: Date; idEvento: number }) {
+        const evento = await db.evento.findUnique({ where: { id: j.idEvento }, select: { nombre: true } });
+        return `la jornada ${j.nombre ? `"${j.nombre}" ` : ''}del ${fechaHora(j.fechaHoraInicio)} del evento "${evento?.nombre}"`;
+    }
+
+    private auditar(db: Prisma.TransactionClient, codigo: CodigoAccion, idJornada: number, descripcion: string) {
+        return registrarAuditoria(db, { codigo, descripcion, tabla: 'Jornadas', idRegistro: idJornada });
     }
 
     async findOne(id: number) {
@@ -119,7 +135,11 @@ export class JornadasService {
         this.validarInicioFuturo(data.fechaHoraInicio);
         await this.validarSinSuperposicion(idEvento, [data]);
 
-        return this.prisma.jornada.create({ data: { ...data, idEvento } });
+        return this.prisma.$transaction(async (tx) => {
+            const jornada = await tx.jornada.create({ data: { ...data, idEvento } });
+            await this.auditar(tx, 'jornadas.crear', jornada.id, `Agregó ${await this.describir(tx, jornada)}`);
+            return jornada;
+        });
     }
 
     /*
@@ -135,9 +155,15 @@ export class JornadasService {
         // ...y ninguna nueva se pisa con las que el evento ya tenía
         await this.validarSinSuperposicion(idEvento, jornadas);
 
-        return this.prisma.$transaction(
-            jornadas.map((jornada) => this.prisma.jornada.create({ data: { ...jornada, idEvento } }))
-        );
+        return this.prisma.$transaction(async (tx) => {
+            const creadas: Prisma.JornadaGetPayload<object>[] = [];
+            for (const jornada of jornadas) {
+                const creada = await tx.jornada.create({ data: { ...jornada, idEvento } });
+                await this.auditar(tx, 'jornadas.crear', creada.id, `Agregó ${await this.describir(tx, creada)}`);
+                creadas.push(creada);
+            }
+            return creadas;
+        });
     }
 
     async update(id: number, data: UpdateJornadaDto) {
@@ -181,7 +207,17 @@ export class JornadasService {
             }
         }
 
-        return this.prisma.jornada.update({ where: { id }, data });
+        return this.prisma.$transaction(async (tx) => {
+            const actualizada = await tx.jornada.update({ where: { id }, data });
+            await this.auditar(tx, 'jornadas.editar', id, detalleEdicion(await this.describir(tx, jornada), describirCambios(jornada, data, {
+                nombre: 'Nombre',
+                fechaHoraInicio: ['Inicio', fechaHora],
+                fechaHoraFin: ['Fin', fechaHora],
+                direccion: 'Dirección',
+                capacidad: ['Capacidad', simple],
+            })));
+            return actualizada;
+        });
     }
 
     async remove(id: number) {
@@ -203,7 +239,10 @@ export class JornadasService {
         */
         return this.prisma.$transaction(async (tx) => {
             await tx.entrada.deleteMany({ where: { idJornada: id } });
-            return tx.jornada.delete({ where: { id } });
+            const descripcion = `Eliminó ${await this.describir(tx, jornada)} (estaba en borrador)`;
+            const eliminada = await tx.jornada.delete({ where: { id } });
+            await this.auditar(tx, 'jornadas.eliminar', id, descripcion);
+            return eliminada;
         });
     }
 
@@ -281,7 +320,11 @@ export class JornadasService {
             throw new ConflictException(`No se puede publicar la jornada: ${faltantes.join('. ')}`);
         }
 
-        return this.prisma.$transaction((tx) => this.publicarEnTransaccion(tx, id));
+        return this.prisma.$transaction(async (tx) => {
+            const publicada = await this.publicarEnTransaccion(tx, id);
+            await this.auditar(tx, 'jornadas.publicar', id, `Publicó ${await this.describir(tx, jornada)}`);
+            return publicada;
+        });
     }
 
     async cancelar(id: number) {
@@ -305,7 +348,7 @@ export class JornadasService {
             El filtro por tickets es una red de seguridad: una entrada en
             Borrador nunca debería tener tickets asociados.
         */
-        return this.prisma.$transaction(async (tx) => {
+        const cancelada = await this.prisma.$transaction(async (tx) => {
             await tx.entrada.deleteMany({
                 where: { idJornada: id, estado: 'Borrador', tickets: { none: {} } }
             });
@@ -317,8 +360,14 @@ export class JornadasService {
             await anularTicketsSinVender(tx, [id]);
             // Lo vendido online queda pendiente de devolución (ver generarDevolucionesPorCancelacion)
             await generarDevolucionesPorCancelacion(tx, [id]);
-            return tx.jornada.update({ where: { id }, data: { estado: 'Cancelado' } });
+            const actualizada = await tx.jornada.update({ where: { id }, data: { estado: 'Cancelado' } });
+            await this.auditar(tx, 'jornadas.cancelar', id,
+                `Canceló ${await this.describir(tx, jornada)}, con sus tickets sin vender anulados y las devoluciones generadas`);
+            return actualizada;
         });
+        // Ya guardado: el mail a los compradores online sale aparte (si falla, no deshace la cancelación)
+        this.avisos.avisarCancelacion([id]);
+        return cancelada;
     }
 
     async suspender(id: number) {
@@ -327,7 +376,14 @@ export class JornadasService {
         if (jornada.estado !== 'Activo') {
             throw new ConflictException('No es posible suspender esta jornada');
         }
-        return this.prisma.jornada.update({ where: { id }, data: { estado: 'Suspendido' } });
+        const suspendida = await this.prisma.$transaction(async (tx) => {
+            const actualizada = await tx.jornada.update({ where: { id }, data: { estado: 'Suspendido' } });
+            await this.auditar(tx, 'jornadas.suspender', id, `Suspendió ${await this.describir(tx, jornada)}`);
+            return actualizada;
+        });
+        // Aviso a los compradores online, con el link para pedir la devolución si quieren
+        this.avisos.avisarSuspension([id]);
+        return suspendida;
     }
 
     async finalizar(id: number) {
@@ -359,7 +415,9 @@ export class JornadasService {
                 con cada punto de venta.
             */
             await anularTicketsSinVender(tx, [id]);
-            return tx.jornada.update({ where: { id }, data: { estado: 'Finalizado' } });
+            const finalizada = await tx.jornada.update({ where: { id }, data: { estado: 'Finalizado' } });
+            await this.auditar(tx, 'jornadas.finalizar', id, `Finalizó ${await this.describir(tx, jornada)}`);
+            return finalizada;
         });
     }
 
@@ -382,10 +440,24 @@ export class JornadasService {
             nueva igual, y vender más es otra decisión. Mientras está
             suspendida no se le pueden cargar lotes; ya reprogramada (activa),
             sí.
+
+            Si se había suspendido después de empezar, los que ya entraron
+            vuelven a tener su entrada válida para la fecha nueva (ver
+            revalidarUsados): si la jornada se rehace, todos pueden volver.
         */
-        return this.prisma.jornada.update({
-            where: { id },
-            data: { ...data, estado: 'Activo' }
+        const reprogramada = await this.prisma.$transaction(async (tx) => {
+            const revalidados = await revalidarUsados(tx, id);
+            const actualizada = await tx.jornada.update({
+                where: { id },
+                data: { ...data, estado: 'Activo' }
+            });
+            await this.auditar(tx, 'jornadas.reprogramar', id,
+                `Reprogramó ${await this.describir(tx, jornada)}: ahora del ${fechaHora(data.fechaHoraInicio)} al ${fechaHora(data.fechaHoraFin)}` +
+                (revalidados > 0 ? `. ${revalidados} ticket(s) que ya habían entrado vuelven a ser válidos para la fecha nueva` : ''));
+            return actualizada;
         });
+        // Ya guardada con la fecha nueva: el aviso a los compradores online
+        this.avisos.avisarReprogramacion(id, jornada.fechaHoraInicio);
+        return reprogramada;
     }
 }

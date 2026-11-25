@@ -16,7 +16,8 @@ export const nombreMedioDevolucion: Record<MedioDevolucion, string> = {
 
 // Procesado = aprobada (el ticket quedó Reembolsado)
 export type EstadoReembolso = "Pendiente" | "Procesado" | "Rechazado";
-export type OrigenReembolso = "Cancelacion" | "Presencial";
+// Cancelacion: generada sola al cancelar. Presencial: la cargó un encargado. Online: la pidió el comprador desde el mail de aviso
+export type OrigenReembolso = "Cancelacion" | "Presencial" | "Online";
 
 // Un ticket con lo que hace falta para identificarlo y saber cómo se vendió
 export interface TicketReembolso {
@@ -108,3 +109,31 @@ export function rechazarReembolso(id: number, comentario: string) {
 // Por dónde se vendió el ticket, para mostrarlo en las listas
 export const canalDeVenta = (t: TicketReembolso) =>
     t.orden ? "Online" : t.idVentaPuerta ? "Puerta" : t.puntoVenta ? `Local: ${t.puntoVenta.nombre}` : "—";
+
+// ── Lo que usa el comprador desde el link del mail de aviso (página pública, sin iniciar sesión) ──
+
+export interface TicketDevolucion {
+    id: number;
+    numero: string;
+    precio: string;
+    lote: string;
+    evento: string;
+    jornada: { nombre: string | null; fechaHoraInicio: string; estado: EstadoEvento };
+    // El estado de su solicitud, si ya tiene una
+    solicitud: EstadoReembolso | null;
+    devolvible: boolean;
+    motivoNoDevolvible: string | null;
+}
+
+export interface CompraDevolucion {
+    orden: { id: number; cliente: string | null };
+    tickets: TicketDevolucion[];
+}
+
+export function getDevolucionCompra(idOrden: number, clave: string) {
+    return api.get<CompraDevolucion>(`/devoluciones/${idOrden}?clave=${encodeURIComponent(clave)}`);
+}
+
+export function pedirDevolucion(idOrden: number, datos: { clave: string; idsTickets: number[]; motivo?: string }) {
+    return api.post<{ solicitadas: number; monto: number }>(`/devoluciones/${idOrden}`, datos);
+}

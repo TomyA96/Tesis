@@ -1,7 +1,7 @@
 import Etiqueta from "../../../ui/componentes/Etiqueta";
 import { cn } from "../../../../lib/cn";
 import { coloresEstadoEvento } from "../eventos.columns";
-import { fechaAInputs } from "../utils/fechaHora";
+import { fechaCortaConDia, horaArgentina } from "../../../utils/zonaHoraria";
 import type { Jornada } from "../../../services/jornadasService";
 
 type SelectorJornadasProps = {
@@ -38,9 +38,9 @@ const SelectorJornadas = ({ jornadas, idSeleccionada, onSelect }: SelectorJornad
                         <span className="font-semibold text-gray-800">
                             {jornada.nombre ?? `Jornada ${indice + 1}`}
                         </span>
-                        {/* TODO: mostrar la fecha en formato legible (ej: "vie 20 nov") en vez de AAAA-MM-DD */}
                         <span className="text-xs text-gray-500">
-                            {fechaAInputs(new Date(jornada.fechaHoraInicio)).fecha}
+                            {/* "vie 20/11 21:00", en hora argentina */}
+                            {fechaCortaConDia(jornada.fechaHoraInicio)} {horaArgentina(jornada.fechaHoraInicio)}
                         </span>
                         <Etiqueta color={coloresEstadoEvento[jornada.estado]}>{jornada.estado}</Etiqueta>
                     </button>

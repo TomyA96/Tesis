@@ -7,8 +7,9 @@ import TabsInformeEvento from "../componentes/TabsInformeEvento";
 import { coloresEstadoEvento } from "../../eventos/eventos.columns";
 import { RUTAS } from "../../../constantes/Rutas";
 import { fechaCortaConDia } from "../../../utils/zonaHoraria";
-import { getInformeEvento, type InformeEvento } from "../../../services/informesService";
+import { estaEnVivo, getInformeEvento, type InformeEvento } from "../../../services/informesService";
 import type { ContextoInformeEvento } from "../informeEvento";
+import { useActualizarEnVivo } from "../useActualizarEnVivo";
 
 /*
     Marco del informe de un evento: el link para volver, la cabecera con los
@@ -35,6 +36,14 @@ const InformeEventoLayout = () => {
             vigente = false;
         };
     }, [idEvento]);
+
+    // Con una jornada en curso, el informe se actualiza solo (la jornada elegida se mantiene)
+    useActualizarEnVivo(informe?.jornadas.some((j) => estaEnVivo(j.situacion)) ?? false, () => {
+        if (!idEvento) return;
+        getInformeEvento(idEvento)
+            .then((datos) => setInforme((actual) => (actual?.evento.id === datos.evento.id ? datos : actual)))
+            .catch(() => {});
+    });
 
     const volver = (
         <Link to={RUTAS.informes.inicio} className="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-800">

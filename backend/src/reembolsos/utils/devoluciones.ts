@@ -35,22 +35,27 @@ export const generarDevolucionesPorCancelacion = async (tx: Prisma.TransactionCl
             estado: 'Vendido',
             idOrden: { not: null },
             precio: { gt: 0 },
-            reembolso: null,
+            // Sin solicitud, o con una que se rechazó (por ejemplo, la pidió durante la suspensión y se la rechazaron)
+            OR: [{ reembolso: null }, { reembolso: { estado: 'Rechazado' } }],
         },
-        select: { id: true, precio: true },
+        select: { id: true, precio: true, reembolso: { select: { estado: true } } },
     });
     if (tickets.length === 0) return 0;
 
+    const datos = { origen: 'Cancelacion' as const, motivo: 'Jornada cancelada', estado: 'Pendiente' as const, idUsuarioRegistro: null };
     const { count } = await tx.reembolso.createMany({
-        data: tickets.map((t) => ({
-            idTicket: t.id,
-            origen: 'Cancelacion' as const,
-            motivo: 'Jornada cancelada',
-            monto: t.precio,
-            estado: 'Pendiente' as const,
-        })),
-        // Un ticket tiene una sola solicitud: si ya tenía una, se deja la que estaba
+        data: tickets.filter((t) => !t.reembolso).map((t) => ({ idTicket: t.id, ...datos, monto: t.precio })),
+        // Un ticket tiene una sola solicitud: si ya tenía una (pendiente o aprobada), se deja la que estaba
         skipDuplicates: true,
     });
-    return count;
+    // Las rechazadas se reabren: con la jornada cancelada, la devolución corresponde
+    let reabiertas = 0;
+    for (const t of tickets.filter((t) => t.reembolso)) {
+        const r = await tx.reembolso.updateMany({
+            where: { idTicket: t.id, estado: 'Rechazado' },
+            data: { ...datos, monto: t.precio, fechaHora: new Date(), idUsuario: null, fechaResolucion: null, medioDevolucion: null, comentario: null },
+        });
+        reabiertas += r.count;
+    }
+    return count + reabiertas;
 };

@@ -2,9 +2,10 @@ import Btn from "../../../../ui/componentes/Btn";
 import EncabezadoPagina from "../../../../ui/componentes/EncabezadoPagina";
 import { Shield } from "lucide-react";
 import GenericTable from "../../../../ui/componentes/GenericTable/GenericTable";
-import FiltroPerfiles from "../components/FiltroPerfiles";
+import FiltroPerfiles, { aplicarFiltrosPerfiles, filtrosPerfilesVacios, type FiltrosPerfiles } from "../components/FiltroPerfiles";
 import CrearPerfilModal from "../modals/CrearPerfilModal";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
 import EditarPerfilModal from "../modals/EditarPerfilModal";
 import ContenedorDatos from "../../../../ui/componentes/ContenedorDatos";
 import { columnasPerfiles } from "../perfiles.column";
@@ -26,6 +27,8 @@ const PerfilesPage = () => {
     const [permisosPerfil, setPermisosPerfil] = useState<number[]>([]);
 
     const [error, setError] = useState("");
+    const [filtros, setFiltros] = useState<FiltrosPerfiles>(filtrosPerfilesVacios);
+    const perfilesFiltrados = useMemo(() => aplicarFiltrosPerfiles(perfiles, filtros), [perfiles, filtros]);
 
     useEffect(() => {
         getPerfiles()
@@ -44,7 +47,9 @@ const PerfilesPage = () => {
     }, []);
 
 
-    const [activarModal, setActivarModal] = useState<ModalPerfiles>(null);
+    // Con ?crear=1 (el botón "Crear perfil" del panel de Seguridad) se abre directo el alta
+    const [params] = useSearchParams();
+    const [activarModal, setActivarModal] = useState<ModalPerfiles>(() => (params.get("crear") ? "crearPerfil" : null));
     
     return (
         <main className="flex flex-col gap-6 px-6 pb-8">
@@ -66,21 +71,12 @@ const PerfilesPage = () => {
                 )}
 
                 <div className="px-6 pt-4">
-                  <FiltroPerfiles
-                    areas={[
-                        
-                        {id: 1, nombre: "Seguridad"},
-                        {id: 2, nombre: "Eventos"},
-                        {id:3, nombre:"Administracion"},
-                        {id:4, nombre:"Operaciones"},
-                        {id:5, nombre:"Informes"}
-                        
-                    ]}/>
+                  <FiltroPerfiles filtros={filtros} onChange={setFiltros} />
                 </div>   
                 
                 <GenericTable<Perfil>
                     columns={columnasPerfiles}
-                    data={perfiles}  
+                    data={perfilesFiltrados}
                     
                     actions={(row) => row.esAdministrador ? (
                         // Perfil del sistema: siempre tiene todos los permisos, no se toca

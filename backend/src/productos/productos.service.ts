@@ -3,6 +3,12 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateProductoDto } from './dtos/create.producto.dto';
 import { UpdateProductoDto } from './dtos/update.producto.dto';
 import { mismoNombre } from '../utils/texto';
+import { bloquear } from '../utils/bloqueo';
+import { Prisma } from '@prisma/client';
+import { describirCambios, detalleEdicion, plata, registrarAuditoria, simple } from '../auditorias/registrar';
+
+// Los campos de un producto que se muestran en la auditoría al editarlo
+const CAMPOS_PRODUCTO = { nombre: 'Nombre', tipo: ['Tipo', simple], precio: ['Precio', plata], estado: ['Estado', simple] } as const;
 
 @Injectable()
 export class ProductosService {
@@ -17,8 +23,8 @@ export class ProductosService {
     }
 
     // Producto.nombre no es @unique en el schema: mismo criterio que rubros ("Choripan" = "Choripán").
-    private async validarNombreDisponible(nombre: string, idIgnorado?: number) {
-        const otros = await this.prisma.producto.findMany({
+    private async validarNombreDisponible(nombre: string, idIgnorado?: number, db: Prisma.TransactionClient = this.prisma) {
+        const otros = await db.producto.findMany({
             where: { id: idIgnorado ? { not: idIgnorado } : undefined },
             select: { nombre: true },
         });
@@ -31,10 +37,20 @@ export class ProductosService {
     async create(data: CreateProductoDto) {
         const { estado, ...datosProducto } = data;
 
-        await this.validarNombreDisponible(data.nombre);
-
-        return this.prisma.producto.create({
-            data: { ...datosProducto, estado: estado ?? 'Disponible' },
+        // Revisar el nombre y guardar van juntos, con candado: dos altas al mismo tiempo no pueden crear el mismo (ver utils/bloqueo.ts)
+        return this.prisma.$transaction(async (tx) => {
+            await bloquear(tx, 'productos');
+            await this.validarNombreDisponible(data.nombre, undefined, tx);
+            const producto = await tx.producto.create({
+                data: { ...datosProducto, estado: estado ?? 'Disponible' },
+            });
+            await registrarAuditoria(tx, {
+                codigo: 'productos.crear',
+                descripcion: `Creó el producto "${producto.nombre}" (${producto.tipo}) a ${plata(producto.precio)}`,
+                tabla: 'Productos',
+                idRegistro: producto.id,
+            });
+            return producto;
         });
     }
 
@@ -44,11 +60,20 @@ export class ProductosService {
             throw new NotFoundException('No existe el producto que intentás editar');
         }
 
-        if (data.nombre) {
-            await this.validarNombreDisponible(data.nombre, id);
-        }
-
-        return this.prisma.producto.update({ where: { id }, data });
+        return this.prisma.$transaction(async (tx) => {
+            if (data.nombre) {
+                await bloquear(tx, 'productos');
+                await this.validarNombreDisponible(data.nombre, id, tx);
+            }
+            const actualizado = await tx.producto.update({ where: { id }, data });
+            await registrarAuditoria(tx, {
+                codigo: 'productos.editar',
+                descripcion: detalleEdicion(`el producto "${producto.nombre}"`, describirCambios(producto, data, CAMPOS_PRODUCTO)),
+                tabla: 'Productos',
+                idRegistro: id,
+            });
+            return actualizado;
+        });
     }
 
     async remove(id: number) {
@@ -74,6 +99,15 @@ export class ProductosService {
             throw new ConflictException('No se puede eliminar: el producto está asignado a uno o más eventos');
         }
 
-        return this.prisma.producto.delete({ where: { id } });
+        return this.prisma.$transaction(async (tx) => {
+            const eliminado = await tx.producto.delete({ where: { id } });
+            await registrarAuditoria(tx, {
+                codigo: 'productos.eliminar',
+                descripcion: `Eliminó el producto "${producto.nombre}"`,
+                tabla: 'Productos',
+                idRegistro: id,
+            });
+            return eliminado;
+        });
     }
 }

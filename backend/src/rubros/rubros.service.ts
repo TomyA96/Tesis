@@ -3,6 +3,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateRubroDto } from './dtos/create.rubro.dto';
 import { UpdateRubroDto } from './dtos/update.rubro.dto';
 import { mismoNombre } from '../utils/texto';
+import { bloquear } from '../utils/bloqueo';
+import { Prisma } from '@prisma/client';
+import { describirCambios, detalleEdicion, registrarAuditoria, simple } from '../auditorias/registrar';
 
 @Injectable()
 export class RubrosService {
@@ -23,8 +26,8 @@ export class RubrosService {
         "publicidad" y "Publicidád" cuentan como el mismo rubro. idIgnorado sirve para editar: al modificar el rubro 5
         no queremos que choque contra sí mismo.
     */
-    private async validarNombreDisponible(nombre: string, idIgnorado?: number) {
-        const otros = await this.prisma.rubro.findMany({
+    private async validarNombreDisponible(nombre: string, idIgnorado?: number, db: Prisma.TransactionClient = this.prisma) {
+        const otros = await db.rubro.findMany({
             where: { id: idIgnorado ? { not: idIgnorado } : undefined },
             select: { nombre: true },
         });
@@ -35,9 +38,19 @@ export class RubrosService {
     }
 
     async create(data: CreateRubroDto) {
-        await this.validarNombreDisponible(data.nombre);
-
-        return this.prisma.rubro.create({ data });
+        // Revisar el nombre y guardar van juntos, con candado: dos altas al mismo tiempo no pueden crear el mismo (ver utils/bloqueo.ts)
+        return this.prisma.$transaction(async (tx) => {
+            await bloquear(tx, 'rubros');
+            await this.validarNombreDisponible(data.nombre, undefined, tx);
+            const rubro = await tx.rubro.create({ data });
+            await registrarAuditoria(tx, {
+                codigo: 'rubros.crear',
+                descripcion: `Creó el rubro "${rubro.nombre}" (${rubro.tipo})`,
+                tabla: 'Rubros',
+                idRegistro: rubro.id,
+            });
+            return rubro;
+        });
     }
 
     async update(id: number, data: UpdateRubroDto) {
@@ -46,15 +59,25 @@ export class RubrosService {
             throw new NotFoundException('No existe el rubro que intentás editar');
         }
 
-        if (data.nombre) {
-            await this.validarNombreDisponible(data.nombre, id);
-        }
         // Pasar a Mixto siempre se puede (admite los dos tipos); a Ingreso o Gasto, depende de lo que ya tiene
         if (data.tipo && data.tipo !== rubro.tipo && data.tipo !== 'Mixto') {
             await this.validarCambioDeTipo(id, data.tipo);
         }
 
-        return this.prisma.rubro.update({ where: { id }, data });
+        return this.prisma.$transaction(async (tx) => {
+            if (data.nombre) {
+                await bloquear(tx, 'rubros');
+                await this.validarNombreDisponible(data.nombre, id, tx);
+            }
+            const actualizado = await tx.rubro.update({ where: { id }, data });
+            await registrarAuditoria(tx, {
+                codigo: 'rubros.editar',
+                descripcion: detalleEdicion(`el rubro "${rubro.nombre}"`, describirCambios(rubro, data, { nombre: 'Nombre', tipo: ['Tipo', simple] })),
+                tabla: 'Rubros',
+                idRegistro: id,
+            });
+            return actualizado;
+        });
     }
 
     /*
@@ -118,6 +141,10 @@ export class RubrosService {
             throw new ConflictException('No se puede eliminar: el rubro tiene fuentes de ingreso asociadas');
         }
 
-        return this.prisma.rubro.delete({ where: { id } });
+        return this.prisma.$transaction(async (tx) => {
+            const eliminado = await tx.rubro.delete({ where: { id } });
+            await registrarAuditoria(tx, { codigo: 'rubros.eliminar', descripcion: `Eliminó el rubro "${rubro.nombre}"`, tabla: 'Rubros', idRegistro: id });
+            return eliminado;
+        });
     }
 }

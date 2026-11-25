@@ -8,6 +8,7 @@ import PublicLayout from "../../layouts/PublicLayout";
 import CompraPage from "../../features/publico/pages/CompraPage";
 import RequierePermiso from "./RequierePermiso";
 import ResultadoCompraPage from "../../features/publico/pages/ResultadoCompraPage";
+import DevolucionPage from "../../features/publico/pages/DevolucionPage";
 
 /*
     Todo lo de /admin se carga con lazy() en vez de import estático: así
@@ -33,6 +34,7 @@ const ReembolsosPage = lazy(() => import("../../features/eventos/pages/Reembolso
 const EventoPage = lazy(() => import("../../features/eventos/pages/EventoPage"));
 const JornadaPage = lazy(() => import("../../features/eventos/pages/JornadaPage"));
 const VentasPage = lazy(() => import("../../features/eventos/pages/VentasPage"));
+const OrdenesOnlinePage = lazy(() => import("../../features/eventos/pages/OrdenesOnlinePage"));
 const ProductosPage = lazy(() => import("../../features/administracion/pages/ProductosPage"));
 const RubrosPage = lazy(() => import("../../features/administracion/pages/RubrosPage"));
 const AdministrarEventoPage = lazy(() => import("../../features/administracion/pages/AdministrarEventoPage"));
@@ -57,6 +59,7 @@ const AppRoutes = () => {
                 <Route path="/eventos/:idEvento" element={<EventoDetallePage/>} />
                 <Route path="/eventos/:idEvento/comprar" element={<CompraPage/>} />
                 <Route path="/compra/resultado" element={<ResultadoCompraPage/>} />
+                <Route path="/compra/devolucion" element={<DevolucionPage/>} />
             </Route>
             <Route path="/login" element={<LoginPage />} />
             <Route element={<ProtectedRoute/>}>
@@ -81,7 +84,8 @@ const AppRoutes = () => {
                         <Route path="puntos-venta" element={<PuntosVentaPage />} />
                         <Route path=":idEvento" element={<EventoPage/>} />
                         <Route path=":idEvento/jornadas/:idJornada" element={<JornadaPage/>} />
-                        <Route path=":idEvento/ventas" element={<VentasPage/>} />
+                        <Route path=":idEvento/jornadas/:idJornada/ventas" element={<VentasPage/>} />
+                        <Route path=":idEvento/ordenes" element={<OrdenesOnlinePage />} />
                         <Route path=":idEvento/tickets" element={<TicketsPage />} />
                         <Route path=":idEvento/rendiciones" element={<RendicionesPage />} />
                         <Route path=":idEvento/reembolsos" element={<ReembolsosPage />} />

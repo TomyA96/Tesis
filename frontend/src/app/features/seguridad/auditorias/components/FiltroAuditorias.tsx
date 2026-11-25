@@ -1,77 +1,85 @@
 import Input from "../../../../ui/componentes/Input";
 import Select from "../../../../ui/componentes/Select";
-import DateRange from "../../../../ui/componentes/DateRange";
 import Btn from "../../../../ui/componentes/Btn";
 import ContenedorFiltros from "../../../../ui/componentes/ContenedorFiltros";
- 
-// ── TIPOS ──────────────────────────────────────────────────────────────────────
-// Importar ResultadoAuditoria desde el archivo de tipos cuando lo tengas separado.
-// Por ahora lo redefinimos localmente para que el componente sea independiente.
-type ResultadoAuditoria = "t" | "f";
- 
-type ResultadosProp = {
-    // res ahora es ResultadoAuditoria en lugar de string genérico
-    // TypeScript te avisará si pasás un valor que no sea "t" o "f"
-    resultado: { res: ResultadoAuditoria; label: string }[];
+import type { FiltrosAuditoria, Modulo, OpcionesAuditoria } from "../../../../services/auditoriasService";
+
+type FiltroAuditoriasProps = {
+    opciones: OpcionesAuditoria;
+    filtros: FiltrosAuditoria;
+    // El texto de búsqueda va aparte: se escribe al instante y se aplica un momento después (ver AuditoriasPage)
+    texto: string;
+    onTexto: (texto: string) => void;
+    onCambio: (cambio: Partial<FiltrosAuditoria>) => void;
+    onLimpiar: () => void;
 };
- 
-const FiltroAuditorias = ({ resultado }: ResultadosProp) => {
-    return (
-        /*
-            ContenedorFiltros ya maneja el layout externo.
-            Adentro usamos flex-wrap para que en pantallas chicas
-            los filtros se acomoden en varias filas en lugar de comprimirse.
-        */
-        <ContenedorFiltros>
- 
-            {/*
-                flex-wrap: si no hay espacio, los filtros pasan a la siguiente línea
-                en lugar de comprimirse o romperse el layout
-                gap-4: espacio uniforme entre todos los filtros
-                flex-1: el contenedor de filtros ocupa el espacio disponible
-            */}
-            <div className="flex flex-wrap items-end gap-4 flex-1">
- 
-                {/*
-                    min-w-[200px]: ancho mínimo para que el input no quede muy chico
-                    flex-1: crece para ocupar el espacio disponible
-                    Reemplaza el w-2/6 hardcodeado
-                */}
-                <div className="flex-1 min-w-[200px]">
-                    <Input
-                        label="Buscar"
-                        placeholder="Usuario o acción realizada"
-                    />
-                </div>
- 
-                <Select
-                    label="Resultado"
-                    opciones={[
-                        { label: "Todos", value: "" },
-                        // Spread del array de resultados pasado por props
-                        ...resultado.map((r) => ({
-                            label: r.label,
-                            value: r.res,
-                        })),
-                    ]}
-                />
- 
-                <DateRange />
- 
-            </div>
- 
-            {/*
-                items-end necesita un padre con flex para funcionar.
-                Como ContenedorFiltros ya es flex, el botón se alinea
-                al fondo automáticamente con self-end.
-                self-end: alinea este elemento al fondo del contenedor flex padre.
-            */}
-            <Btn variant="outline" className="self-end whitespace-nowrap">
-                Limpiar Filtros
+
+// "" en un Select es "Todos": se manda como undefined (sin filtro)
+const oIndefinido = (valor: string) => valor || undefined;
+
+const FiltroAuditorias = ({ opciones, filtros, texto, onTexto, onCambio, onLimpiar }: FiltroAuditoriasProps) => (
+    <ContenedorFiltros>
+        <div className="flex flex-wrap items-end gap-4">
+            <Input
+                name="buscar"
+                label="Buscar"
+                type="search"
+                placeholder="Usuario o detalle (un nombre, un monto...)"
+                className="min-w-[280px]"
+                value={texto}
+                onChange={(e) => onTexto(e.target.value)}
+            />
+            <Select
+                label="Usuario"
+                name="idUsuario"
+                value={filtros.idUsuario ?? ""}
+                onChange={(e) => onCambio({ idUsuario: e.target.value ? Number(e.target.value) : undefined })}
+                opciones={[
+                    { value: "", label: "Todos" },
+                    ...opciones.usuarios.map((u) => ({ value: u.id, label: u.eliminado ? `${u.usuario} (eliminado)` : u.usuario })),
+                ]}
+            />
+            <Select
+                label="Módulo"
+                name="modulo"
+                value={filtros.modulo ?? ""}
+                onChange={(e) => onCambio({ modulo: oIndefinido(e.target.value) as Modulo | undefined })}
+                opciones={[{ value: "", label: "Todos" }, ...opciones.modulos.map((m) => ({ value: m, label: m }))]}
+            />
+            <Select
+                label="Resultado"
+                name="exito"
+                value={filtros.exito ?? ""}
+                onChange={(e) => onCambio({ exito: oIndefinido(e.target.value) as "si" | "no" | undefined })}
+                opciones={[
+                    { value: "", label: "Todos" },
+                    { value: "si", label: "Éxito" },
+                    { value: "no", label: "Fracaso" },
+                ]}
+            />
+            <Input
+                name="desde"
+                label="Desde"
+                type="date"
+                value={filtros.desde ?? ""}
+                max={filtros.hasta}
+                onChange={(e) => onCambio({ desde: oIndefinido(e.target.value) })}
+            />
+            <Input
+                name="hasta"
+                label="Hasta"
+                type="date"
+                value={filtros.hasta ?? ""}
+                min={filtros.desde}
+                onChange={(e) => onCambio({ hasta: oIndefinido(e.target.value) })}
+            />
+        </div>
+        <div className="flex items-end">
+            <Btn variant="outline" className="min-w-[120px]" onClick={onLimpiar}>
+                Limpiar filtros
             </Btn>
- 
-        </ContenedorFiltros>
-    );
-};
- 
+        </div>
+    </ContenedorFiltros>
+);
+
 export default FiltroAuditorias;

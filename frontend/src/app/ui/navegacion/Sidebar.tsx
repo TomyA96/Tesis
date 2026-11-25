@@ -138,7 +138,8 @@ const Sidebar = () => {
             </ul>
         </nav>
         <div className="border-t border-white/5 p-4 space-y-3">
-                <InfoUser username={user?.nombre ?? ""} perfil="Administrador" />
+                {/* Debajo del nombre, el usuario con el que entró (antes decía "Administrador" para todos) */}
+                <InfoUser username={user?.nombre ?? ""} perfil={user?.usuario ?? ""} />
                 <Btn
                     variant="danger"
                     size="sm"

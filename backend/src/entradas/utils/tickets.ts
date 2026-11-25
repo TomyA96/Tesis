@@ -13,6 +13,22 @@ export const TICKETS_QUE_NO_OCUPAN: EstadoTicket[] = ['Anulado', 'Reembolsado'];
 type LoteAEmitir = { id: number; cantidad: number; precio: Prisma.Decimal };
 
 /*
+    El código que va dentro del QR de un ticket: "lote-número-azar".
+
+    - No puede repetirse: la base no admite dos tickets con el mismo lote y
+      número (@@unique en el schema), así que dos códigos nunca empiezan igual,
+      aunque la parte al azar se repitiera.
+    - No se puede adivinar: conserva el UUID aleatorio completo. El lote y el
+      número no son secretos (van impresos en el ticket), y solos no sirven
+      para entrar.
+
+    Es el ÚNICO lugar donde se arma el código. Los tickets emitidos antes (un
+    UUID solo) siguen valiendo: el control de acceso busca el texto completo.
+*/
+export const generarCodigoQR = (idEntrada: number, numero: string) =>
+    `${idEntrada}-${numero}-${randomUUID()}`;
+
+/*
     Arma (sin guardar) TODOS los tickets del lote, numerados del 1 a la
     cantidad. Las online nacen Disponibles (a la venta) y las físicas
     Impresas. Separado de guardarlos para que imprimir pueda armar el PDF
@@ -21,7 +37,7 @@ type LoteAEmitir = { id: number; cantidad: number; precio: Prisma.Decimal };
 export const armarTicketsDelLote = (entrada: LoteAEmitir, estado: 'Disponible' | 'Impreso') =>
     Array.from({ length: entrada.cantidad }, (_, i) => ({
         idEntrada: entrada.id,
-        codigoQR: randomUUID(),
+        codigoQR: generarCodigoQR(entrada.id, String(i + 1)),
         numero: String(i + 1),
         precio: entrada.precio,
         estado,
@@ -56,13 +72,28 @@ export const anularTicketsSinVender = async (tx: Prisma.TransactionClient, idsJo
 };
 
 /*
+    Margen después de expiraEn antes de dar por vencida una reserva. El plazo
+    de Mercado Pago empieza a correr unos segundos después que el nuestro (se
+    crea su orden cuando la nuestra ya está guardada): sin margen se podría
+    cancelar una compra que todavía se puede pagar.
+*/
+const MARGEN_VENCIMIENTO_MS = 60 * 1000;
+
+// Las reservas con expiraEn anterior a este momento están vencidas
+export const limiteReservaVencida = (ahora: Date = new Date()): Date => new Date(ahora.getTime() - MARGEN_VENCIMIENTO_MS);
+
+/*
     Una compra con el pago pendiente aparta sus tickets (Reservado) hasta
-    expiraEn. Si venció sin pagarse, esos tickets vuelven a la venta y la
-    orden queda Cancelada. No hay un proceso que lo haga a la hora exacta:
-    se resuelve "al vuelo", cada vez que alguien necesita esos tickets.
+    expiraEn. Cuando vence, quien decide qué pasa es la revisión de reservas
+    vencidas (ComprasService.resolverReservasVencidas), que primero le
+    pregunta a Mercado Pago si se pagó.
+
+    Acá, adentro de una transacción (donde no se puede esperar a otro
+    servicio), solo se liberan las que nunca llegaron a Mercado Pago: esas
+    nadie las pudo pagar.
 */
 export const liberarReservasVencidas = async (tx: Prisma.TransactionClient, idsEntradas: number[]) => {
-    const vencida = { estado: 'Pendiente', expiraEn: { lte: new Date() } } as const;
+    const vencida = { estado: 'Pendiente', expiraEn: { lte: limiteReservaVencida() }, idOrdenMercadoPago: null } as const;
     const ordenes = await tx.ordenCompra.findMany({
         where: { ...vencida, tickets: { some: { idEntrada: { in: idsEntradas } } } },
         select: { id: true },
@@ -121,3 +152,48 @@ export const ticketsSinRendir = (idEvento: number, idPuntoVenta?: number): Prism
     estado: { in: ['Asignado', 'Usado'] },
     entrada: { jornada: { idEvento } },
 });
+
+/*
+    Al reprogramar una jornada que se suspendió después de empezar, los que
+    ya habían entrado tienen que poder volver a entrar en la fecha nueva:
+    cada ticket Usado de la jornada vuelve al estado que tenía antes de
+    entrar. Los registros de acceso no se borran (quedan como historia).
+
+    A qué estado vuelve:
+    - De un punto de venta: Asignado si el local todavía no lo rindió (sigue
+      pendiente de rendición, como antes), o Vendido si ya lo rindió.
+    - Si no, el que guardó el acceso (Vendido, o Impreso si entró sin venta
+      registrada). En los accesos viejos, sin ese dato, se deduce: Vendido si
+      tiene orden online o venta en puerta, Impreso si no.
+
+    Devuelve cuántos tickets volvieron a ser válidos.
+*/
+export const revalidarUsados = async (tx: Prisma.TransactionClient, idJornada: number) => {
+    const usados = await tx.ticketEvento.findMany({
+        where: { entrada: { idJornada }, estado: 'Usado' },
+        select: {
+            id: true,
+            idOrden: true,
+            idVentaPuerta: true,
+            idPuntoVenta: true,
+            idRendicion: true,
+            accesos: { select: { estadoAnterior: true }, orderBy: { fechaHora: 'desc' }, take: 1 },
+        },
+    });
+
+    const estadoAlQueVuelve = (t: (typeof usados)[number]): EstadoTicket => {
+        if (t.idPuntoVenta !== null) return t.idRendicion !== null ? 'Vendido' : 'Asignado';
+        return t.accesos[0]?.estadoAnterior ?? (t.idOrden !== null || t.idVentaPuerta !== null ? 'Vendido' : 'Impreso');
+    };
+
+    const porEstado = new Map<EstadoTicket, number[]>();
+    for (const t of usados) {
+        const estado = estadoAlQueVuelve(t);
+        porEstado.set(estado, [...(porEstado.get(estado) ?? []), t.id]);
+    }
+    for (const [estado, ids] of porEstado) {
+        // La condición sobre Usado es el candado: si alguno cambió mientras tanto, no se lo pisa
+        await tx.ticketEvento.updateMany({ where: { id: { in: ids }, estado: 'Usado' }, data: { estado } });
+    }
+    return usados.length;
+};

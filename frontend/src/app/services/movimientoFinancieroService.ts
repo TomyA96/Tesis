@@ -36,7 +36,8 @@ interface CrearMovimiento {
     idEvento: number;
     idRubro: number;
     nroFactura?: string;
-    fecha: Date;
+    // Solo el día, "AAAA-MM-DD" (como lo da el input date): el backend no acepta hora ni zona horaria
+    fecha: string;
     monto: number;
     descripcion?: string;
 }
@@ -53,7 +54,7 @@ export interface CrearGasto extends CrearMovimiento {
 // En la edición todo es opcional; null en factura/descripción significa "borralo"
 interface ActualizarMovimiento {
     idRubro?: number;
-    fecha?: Date;
+    fecha?: string;   // "AAAA-MM-DD"
     monto?: number;
     nroFactura?: string | null;
     descripcion?: string | null;

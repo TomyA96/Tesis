@@ -50,6 +50,7 @@ const permisos = [
 
     // Ventas
     { codigo: 'ventas.ver', descripcion: 'Ver las ventas y la recaudación de un evento' },
+    { codigo: 'compras.reenviar', descripcion: 'Reenviar por mail las entradas de una compra online (y corregir el email del cliente)' },
 
     // Reembolsos (el schema modela un paso de aprobación: Pendiente → Procesado / Rechazado)
     // Las devoluciones las pide el comprador (o se generan al cancelar): en el sistema solo se gestionan
@@ -102,8 +103,8 @@ const permisos = [
     { codigo: 'gastos.eliminar', descripcion: 'Eliminar gastos' },
 
     // Informes
+    // Exportar informes (informes.exportar) queda para la próxima versión: ver PERMISOS_RETIRADOS
     {codigo: 'informes.ver', descripcion: 'Ver informes'},
-    {codigo: 'informes.exportar', descripcion: 'Exportar informe'},
 
     // Buffet
     { codigo: 'buffet.vender', descripcion: 'Registrar ventas en el buffet' },
@@ -158,7 +159,30 @@ async function seedAdministrador() {
   });
 }
 
+/*
+    Permisos que existieron y se sacaron porque ninguna función los usa.
+    Sacarlos de la lista de arriba no alcanza (el upsert no borra), así que
+    se borran acá, junto con sus asignaciones a perfiles. Así tampoco
+    aparecen como casillas al armar un perfil.
+*/
+const PERMISOS_RETIRADOS = [
+    'informes.exportar', // exportar informes: próxima versión
+    'reembolsos.solicitar', // la devolución la pide el comprador, no un usuario del sistema
+];
+
+async function quitarPermisosRetirados() {
+    const retirados = await prisma.permiso.findMany({ where: { codigo: { in: PERMISOS_RETIRADOS } }, select: { id: true, codigo: true } });
+    if (retirados.length === 0) return;
+    const ids = retirados.map((p) => p.id);
+    await prisma.$transaction([
+        prisma.permisoPerfil.deleteMany({ where: { idPermiso: { in: ids } } }),
+        prisma.permiso.deleteMany({ where: { id: { in: ids } } }),
+    ]);
+    console.log(`Permisos retirados: ${retirados.map((p) => p.codigo).join(', ')}`);
+}
+
 async function main() {
+    await quitarPermisosRetirados()
     await seedPermisos()
     await seedAdministrador()
     console.log('Carga de permisos completada.')

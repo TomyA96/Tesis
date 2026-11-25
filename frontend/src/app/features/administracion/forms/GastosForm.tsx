@@ -85,7 +85,7 @@ const GastosForm = ({ idEvento, rubros, proveedores, registro, onSaved, onCancel
                     idRubro: Number(datos.idRubro),
                     idProveedor: Number(datos.idProveedor),
                     nroFactura: datos.nroFactura.trim() || null,
-                    fecha: new Date(datos.fecha),
+                    fecha: datos.fecha,   // "AAAA-MM-DD" tal cual sale del input
                     monto: parseFloat(datos.monto),
                     descripcion: datos.descripcion.trim() || null,
                 });
@@ -95,7 +95,7 @@ const GastosForm = ({ idEvento, rubros, proveedores, registro, onSaved, onCancel
                     idRubro: Number(datos.idRubro),
                     idProveedor: Number(datos.idProveedor),
                     nroFactura: datos.nroFactura.trim() || undefined,
-                    fecha: new Date(datos.fecha),
+                    fecha: datos.fecha,
                     monto: parseFloat(datos.monto),
                     descripcion: datos.descripcion.trim() || undefined,
                 });

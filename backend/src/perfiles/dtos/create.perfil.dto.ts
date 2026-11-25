@@ -1,6 +1,7 @@
-import { IsArray, IsInt, IsNotEmpty, IsString, ArrayNotEmpty, ArrayUnique, MaxLength, MinLength } from 'class-validator';
+import { IsArray, IsNotEmpty, IsString, ArrayNotEmpty, ArrayUnique, MaxLength, MinLength } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { limpiarTexto } from '../../utils/texto';
+import { EsId } from '../../utils/validaciones';
 
 export class CreatePerfilDto {
     // Se recortan los espacios antes de validar: "    " llega vacío y se rechaza
@@ -20,6 +21,6 @@ export class CreatePerfilDto {
     @ArrayNotEmpty({ message: 'Seleccioná al menos un permiso' })
     // Un permiso repetido no suma nada y rompía el alta con un mensaje equivocado
     @ArrayUnique({ message: 'No se puede repetir un permiso' })
-    @IsInt({ each: true, message: 'Cada permiso tiene que indicarse con su id (un número)' })
+    @EsId({ each: true, message: 'Cada permiso tiene que indicarse con su id (un número)' })
     idsPermisos!: number[]
 }

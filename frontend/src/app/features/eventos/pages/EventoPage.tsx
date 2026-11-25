@@ -20,6 +20,7 @@ import AgregarJornadasModal from "../modales/AgregarJornadasModal";
 import LoteEntradasModal from "../modales/LoteEntradasModal";
 import ConfigurarBoleteriaModal from "../modales/ConfigurarBoleteriaModal";
 import { RUTAS } from "../../../constantes/Rutas";
+import { useAuth } from "../../../context/AuthContext";
 import {
     cancelarEvento,
     finalizarEvento,
@@ -48,6 +49,7 @@ type ModalEvento = "editar" | "agregar" | "entradas" | "boleteria" | "publicar" 
 const EventoPage = () => {
     const { idEvento } = useParams();
     const navigate = useNavigate();
+    const { puede } = useAuth();
     // Si el evento se acaba de crear y la imagen falló, el formulario de crear dejó el motivo acá
     const avisoImagen = (useLocation().state as { avisoImagen?: string } | null)?.avisoImagen;
 
@@ -265,6 +267,12 @@ const EventoPage = () => {
                                     Configurar boletería
                                 </Btn>
                             </>
+                        )}
+                        {/* Un evento en Borrador todavía no vendió nada */}
+                        {evento.estado !== "Borrador" && puede("ventas.ver") && (
+                            <LinkBtn to={RUTAS.eventos.ordenes(evento.id)} variant="outline" size="sm">
+                                Órdenes online
+                            </LinkBtn>
                         )}
                         {hayDevoluciones && (
                             <LinkBtn to={RUTAS.eventos.reembolsos(evento.id)} variant="outline" size="sm">

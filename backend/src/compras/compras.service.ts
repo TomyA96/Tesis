@@ -1,12 +1,16 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { frontendUrl } from '../utils/configuracion';
+import { registrarAuditoria } from '../auditorias/registrar';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCompraDto } from './dtos/create.compra.dto';
 import { EstadoOrden, Prisma } from '@prisma/client';
 import { limiteVentaOnline } from '../jornadas/utils/venta-online';
-import { liberarReservasVencidas } from '../entradas/utils/tickets';
+import { liberarReservasVencidas, limiteReservaVencida } from '../entradas/utils/tickets';
 import { MercadoPagoService } from '../mercado-pago/mercado-pago.service';
 import * as QRCode from 'qrcode';
-import { esClaveDeOrden } from './utils/clave-orden';
+import { claveDeOrden, esClaveDeOrden } from './utils/clave-orden';
+import { MailService } from '../mail/mail.service';
+import { armarMailEntradas } from './utils/mail-entradas';
 
 // Cuánto tiempo quedan reservadas las entradas de una compra con pago pendiente
 const MINUTOS_RESERVA = 10;
@@ -18,6 +22,7 @@ export class ComprasService {
     constructor(
         private prisma: PrismaService,
         private mercadoPago: MercadoPagoService,
+        private mail: MailService,
     ) {}
 
     async createCompra(compraData: CreateCompraDto) {
@@ -29,6 +34,13 @@ export class ComprasService {
         if (hayRepetidas) {
             throw new BadRequestException('Error de envio de datos');
         }
+
+        /*
+            Si alguna reserva de estos lotes venció, se resuelve antes de buscar
+            tickets libres (consultando a Mercado Pago, por eso va fuera de la
+            transacción): las que no se pagaron liberan sus entradas.
+        */
+        await this.resolverReservasVencidas(entradas.map((e) => e.idEntrada));
 
         // let y no const: se asigna adentro del try, pero se usa después de él
         // (una const declarada dentro del try no existe fuera de sus llaves).
@@ -107,7 +119,7 @@ export class ComprasService {
                     },
                 });
 
-                // Las reservas vencidas de estas entradas vuelven a la venta antes de buscar tickets libres
+                // Las reservas vencidas que nunca llegaron a Mercado Pago vuelven a la venta antes de buscar tickets libres
                 await liberarReservasVencidas(tx, idsPedidos);
 
                 /*
@@ -154,6 +166,11 @@ export class ComprasService {
                 throw new ConflictException('Hubo mucha demanda en este momento, probá de nuevo');
             }
             throw err;
+        }
+
+        // Compra gratuita: quedó aprobada adentro de la transacción, ya se le pueden mandar las entradas
+        if (ordenRegistrada.estado === 'Aprobada') {
+            this.notificarAprobacion(ordenRegistrada.id);
         }
 
         // La transacción ya terminó: la orden está guardada. Si quedó Pendiente (hay algo para
@@ -234,6 +251,8 @@ export class ComprasService {
         const orden = await this.prisma.ordenCompra.findUnique({
             where: { id: idOrden },
             include: {
+                // El email al que se mandaron las entradas, para decírselo en la pantalla (por si lo escribió mal)
+                cliente: { select: { email: true } },
                 tickets: {
                     orderBy: { id: 'asc' },
                     include: {
@@ -254,7 +273,7 @@ export class ComprasService {
             throw new ConflictException('La compra todavía no está aprobada');
         }
 
-        return Promise.all(orden.tickets.map(async (ticket) => ({
+        const entradas = await Promise.all(orden.tickets.map(async (ticket) => ({
             id: ticket.id,
             numero: ticket.numero,
             estado: ticket.estado,
@@ -266,6 +285,7 @@ export class ComprasService {
             codigoQR: ticket.codigoQR,
             imagenQR: await QRCode.toDataURL(ticket.codigoQR, { margin: 1, width: 240 }),
         })));
+        return { email: orden.cliente?.email ?? null, entradas };
     }
 
     // El aviso (webhook) de Mercado Pago dice que algo cambió en una order suya: se busca la nuestra.
@@ -282,12 +302,45 @@ export class ComprasService {
     }
 
     /*
+        Resuelve las compras que siguen Pendientes con la reserva ya vencida:
+        para cada una le pregunta a Mercado Pago. Si se pagó, se aprueba y se
+        mandan las entradas (aunque el cliente haya cerrado la página y el aviso
+        no haya llegado); si no, se cancela y sus entradas vuelven a la venta.
+        Si Mercado Pago no responde, queda como está y se intenta más tarde.
+
+        La llama la revisión de cada minuto (ReservasVencidasService) con
+        todas, y la compra con los lotes que se están pidiendo.
+    */
+    async resolverReservasVencidas(idsEntradas?: number[]) {
+        const vencidas = await this.prisma.ordenCompra.findMany({
+            where: {
+                estado: 'Pendiente',
+                expiraEn: { lte: limiteReservaVencida() },
+                tickets: idsEntradas ? { some: { idEntrada: { in: idsEntradas } } } : undefined,
+            },
+            select: { id: true },
+            orderBy: { id: 'asc' },
+        });
+        for (const { id } of vencidas) {
+            try {
+                const estado = await this.sincronizarPago(id, { vencida: true });
+                if (estado !== 'Pendiente') {
+                    this.logger.log(`Reserva vencida de la orden ${id}: quedó ${estado}`);
+                }
+            } catch (err) {
+                const motivo = err instanceof Error ? err.message : String(err);
+                this.logger.warn(`No se pudo revisar la reserva vencida de la orden ${id} (se vuelve a intentar): ${motivo}`);
+            }
+        }
+    }
+
+    /*
         Le pregunta a Mercado Pago cómo quedó el pago y actualiza la orden en
         consecuencia. Se puede llamar las veces que haga falta (el aviso y la
         pantalla de retorno pueden coincidir): si la orden ya está resuelta, no
         hace nada.
     */
-    private async sincronizarPago(idOrden: number): Promise<EstadoOrden> {
+    private async sincronizarPago(idOrden: number, { vencida = false } = {}): Promise<EstadoOrden> {
         const orden = await this.prisma.ordenCompra.findUnique({
             where: { id: idOrden },
             select: { id: true, estado: true, total: true, idOrdenMercadoPago: true },
@@ -295,8 +348,16 @@ export class ComprasService {
         if (!orden) {
             throw new NotFoundException('Orden de compra no encontrada');
         }
-        // Ya aprobada, o sin cobro de Mercado Pago (gratuita): no hay nada que consultar
-        if (orden.estado === 'Aprobada' || !orden.idOrdenMercadoPago) {
+        // Ya aprobada: no hay nada que consultar
+        if (orden.estado === 'Aprobada') {
+            return orden.estado;
+        }
+        // Sin cobro en Mercado Pago no hay a quién preguntar; si además venció, nadie la puede pagar: se cancela
+        if (!orden.idOrdenMercadoPago) {
+            if (vencida && orden.estado === 'Pendiente') {
+                await this.cancelarOrdenSinCobro(orden.id);
+                return 'Cancelada';
+            }
             return orden.estado;
         }
 
@@ -316,6 +377,12 @@ export class ComprasService {
             }
             try {
                 await this.prisma.$transaction((tx) => this.aprobarCompra(tx, orden.id));
+                /*
+                    Solo llega acá quien aprobó la orden: si el aviso y la pantalla de
+                    retorno coinciden, el segundo choca en aprobarCompra (ConflictException)
+                    y no entra. Así el mail sale una sola vez.
+                */
+                this.notificarAprobacion(orden.id);
                 return 'Aprobada';
             } catch (err) {
                 if (!(err instanceof ConflictException)) throw err;
@@ -333,7 +400,17 @@ export class ComprasService {
             return 'Cancelada';
         }
 
-        // Cualquier otro estado (creada, en proceso, rechazo de un intento…): la orden sigue como está
+        /*
+            Venció la reserva y Mercado Pago no tiene un pago acreditado ni en
+            curso ("processing": todavía lo está revisando; "processed": cobrado
+            con algún detalle a revisar): se cancela y se liberan las entradas.
+        */
+        if (vencida && orden.estado === 'Pendiente' && mp.status !== 'processing' && mp.status !== 'processed') {
+            await this.cancelarOrdenSinCobro(orden.id);
+            return 'Cancelada';
+        }
+
+        // Cualquier otro estado (creada, en proceso, rechazo de un intento…) dentro del plazo: la orden sigue como está
         return orden.estado;
     }
 
@@ -370,5 +447,113 @@ export class ComprasService {
             data: { estado: 'Aprobada', expiraEn: null },
             include: { detalles: { include: { entrada: { select: { descripcion: true } } } } },
         });
+    }
+
+    /*
+        Manda las entradas apenas se aprueba la compra. Se llama sin await a
+        propósito: el aviso de Mercado Pago tiene que contestarse rápido y el
+        cliente no tiene por qué esperar al servidor de correo.
+        Si el mail falla la compra sigue aprobada (ya se cobró): se deja en el
+        log y emailEnviadoEn queda vacío, para reenviarlas desde el panel.
+    */
+    private notificarAprobacion(idOrden: number) {
+        this.enviarEntradas(idOrden).catch((err: unknown) => {
+            const motivo = err instanceof Error ? err.message : String(err);
+            this.logger.error(`No se pudo enviar el mail de la orden ${idOrden}: ${motivo}`);
+        });
+    }
+
+    /*
+        Reenvío desde el panel (el cliente avisa que no le llegó o que puso mal
+        el email). Si viene un email nuevo, se corrige el del cliente. Primero
+        se manda y después se guarda: si el envío falla no cambia nada y el
+        usuario ve el error. Queda en la auditoría quién lo reenvió y a dónde.
+    */
+    async reenviarEntradas(idOrden: number, emailNuevo: string | undefined, idUsuario: number) {
+        const { email, emailAnterior, idCliente } = await this.enviarEntradas(idOrden, emailNuevo);
+
+        const cambioEmail = email !== emailAnterior;
+        await this.prisma.$transaction(async (tx) => {
+            if (cambioEmail) {
+                await tx.cliente.update({ where: { id: idCliente }, data: { email } });
+            }
+            await registrarAuditoria(tx, {
+                idUsuario,
+                codigo: 'compras.reenviar',
+                descripcion: cambioEmail
+                    ? `Reenvió las entradas de la orden ${idOrden} a ${email} (corrigió el email: antes ${emailAnterior})`
+                    : `Reenvió las entradas de la orden ${idOrden} a ${email}`,
+                idRegistro: idOrden,
+                tabla: 'OrdenesCompra',
+            });
+        });
+
+        return { idOrden, email, emailCorregido: cambioEmail };
+    }
+
+    /*
+        Arma el mail de una orden aprobada y lo manda (al email del cliente o
+        al que se indique). Solo van los tickets que todavía sirven para
+        entrar (Vendido): no los usados ni los reembolsados.
+        Si sale, se anota cuándo en la orden. Si no, lanza el error.
+    */
+    private async enviarEntradas(idOrden: number, emailDestino?: string) {
+        const orden = await this.prisma.ordenCompra.findUnique({
+            where: { id: idOrden },
+            include: {
+                cliente: true,
+                tickets: {
+                    where: { estado: 'Vendido' },
+                    orderBy: { id: 'asc' },
+                    include: {
+                        entrada: {
+                            select: {
+                                id: true,
+                                descripcion: true,
+                                jornada: { select: { nombre: true, fechaHoraInicio: true, direccion: true, evento: { select: { nombre: true } } } },
+                            },
+                        },
+                    },
+                },
+            },
+        });
+        if (!orden) {
+            throw new NotFoundException('Orden de compra no encontrada');
+        }
+        if (orden.estado !== 'Aprobada') {
+            throw new ConflictException('Solo se pueden enviar las entradas de una compra aprobada');
+        }
+        if (!orden.cliente) {
+            throw new ConflictException('La orden no tiene un cliente al que enviarle las entradas');
+        }
+        if (orden.tickets.length === 0) {
+            throw new ConflictException('La compra no tiene entradas vigentes para enviar');
+        }
+
+        const email = emailDestino ?? orden.cliente.email;
+        const frontend = frontendUrl();
+
+        const correo = await armarMailEntradas({
+            idOrden: orden.id,
+            nombreCliente: orden.cliente.nombre,
+            email,
+            urlCompra: `${frontend}/compra/resultado?orden=${orden.id}&clave=${claveDeOrden(orden.id)}`,
+            tickets: orden.tickets.map((ticket) => ({
+                id: ticket.id,
+                numero: ticket.numero,
+                codigoQR: ticket.codigoQR,
+                idEntrada: ticket.entrada.id,
+                entrada: ticket.entrada.descripcion,
+                evento: ticket.entrada.jornada.evento.nombre,
+                jornada: ticket.entrada.jornada.nombre,
+                fechaHoraInicio: ticket.entrada.jornada.fechaHoraInicio,
+                direccion: ticket.entrada.jornada.direccion,
+            })),
+        });
+        await this.mail.enviar(correo);
+
+        await this.prisma.ordenCompra.update({ where: { id: orden.id }, data: { emailEnviadoEn: new Date() } });
+
+        return { email, emailAnterior: orden.cliente.email, idCliente: orden.cliente.id };
     }
 }

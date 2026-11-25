@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CalendarDays, MapPin } from "lucide-react";
+import { CalendarDays, Mail, MapPin } from "lucide-react";
 import { getEntradasDeCompra, type EntradaComprada } from "../../../services/comprasService";
 import { fechaCortaConDia, horaArgentina } from "../../../utils/zonaHoraria";
 
@@ -10,16 +10,21 @@ type EntradasCompradasProps = {
 
 /*
     Las entradas de una compra aprobada, cada una con su QR: es lo que el
-    comprador muestra en la puerta (desde el celular o impreso). Hasta que
-    exista el envío por mail, esta pantalla es la única forma de tenerlas.
+    comprador muestra en la puerta (desde el celular o impreso). Las mismas
+    entradas le llegan por mail (con un PDF para imprimir): acá se le dice a
+    qué email, así se da cuenta si lo escribió mal.
 */
 const EntradasCompradas = ({ idOrden, clave }: EntradasCompradasProps) => {
     const [entradas, setEntradas] = useState<EntradaComprada[] | null>(null);
+    const [email, setEmail] = useState<string | null>(null);
     const [error, setError] = useState("");
 
     useEffect(() => {
         getEntradasDeCompra(idOrden, clave)
-            .then(setEntradas)
+            .then((respuesta) => {
+                setEntradas(respuesta.entradas);
+                setEmail(respuesta.email);
+            })
             .catch((err) => setError(err instanceof Error ? err.message : "No se pudieron cargar tus entradas"));
     }, [idOrden, clave]);
 
@@ -29,9 +34,16 @@ const EntradasCompradas = ({ idOrden, clave }: EntradasCompradasProps) => {
     return (
         <section aria-label="Tus entradas" className="flex w-full flex-col gap-3 text-left">
             <h2 className="text-lg font-semibold text-noche">Tus entradas</h2>
-            <p className="text-sm text-gray-600">
-                Mostrá el QR de cada entrada en la puerta. Podés sacarle una captura o imprimir esta página.
-            </p>
+            {email && (
+                <p className="flex items-start gap-2 rounded-lg bg-blue-50 px-3 py-2 text-sm text-gray-700">
+                    <Mail className="mt-0.5 h-4 w-4 shrink-0 text-marca" />
+                    <span>
+                        Te las mandamos por mail a <strong>{email}</strong>, con un PDF para imprimir. Si en unos minutos no las ves,
+                        revisá la carpeta de spam.
+                    </span>
+                </p>
+            )}
+            <p className="text-sm text-gray-600">Mostrá el QR de cada entrada en la puerta, desde el celular o impreso.</p>
             <ul className="grid gap-3 sm:grid-cols-2">
                 {entradas.map((entrada) => (
                     <li key={entrada.id} className="flex flex-col items-center gap-2 rounded-2xl border border-gray-200 bg-white p-4">

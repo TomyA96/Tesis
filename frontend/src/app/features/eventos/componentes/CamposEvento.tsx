@@ -37,6 +37,8 @@ const CamposEvento = ({ datos, onChange, disabled = false }: CamposEventoProps) 
                 name="descripcion"
                 rows={3}
                 placeholder="Describí brevemente el evento"
+                // El mismo tope que el backend: el navegador no deja escribir más
+                maxLength={1000}
                 disabled={disabled}
                 value={datos.descripcion}
                 onChange={handleChange}

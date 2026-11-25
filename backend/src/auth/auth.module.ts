@@ -5,6 +5,7 @@ import { AuthService } from './auth.service';
 import { UsuariosModule } from '../usuarios/usuarios.module';
 import { AuthGuard } from './guards/auth.guard';
 import { PermissionsGuard } from './guards/permissions.guard';
+import { jwtDuracion, jwtSecret } from '../utils/configuracion';
 
 
 
@@ -12,10 +13,11 @@ import { PermissionsGuard } from './guards/permissions.guard';
 @Module({
   imports:[
     UsuariosModule,
+    // Sin JWT_SECRET (o con una muy corta) el backend no arranca: ver utils/configuracion.ts
     JwtModule.register({
       global: true,
-      secret: process.env.JWT_SECRET ?? 'dev-secret',
-      signOptions: { expiresIn: '8h'}
+      secret: jwtSecret(),
+      signOptions: { expiresIn: jwtDuracion() }
     })
   ],
   controllers: [AuthController],

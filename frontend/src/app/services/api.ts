@@ -1,5 +1,7 @@
 export const API_URL = import.meta.env.VITE_API_URL;
 
+export const SIN_CONEXION = 'No se pudo conectar con el servidor. Revisá tu conexión o intentá de nuevo en unos minutos.';
+
 interface RequestOptions {
     method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
     body?: unknown;
@@ -21,12 +23,22 @@ async function fetchConToken(path: string, options: RequestOptions = {}): Promis
         headers['Authorization'] = `Bearer ${token}`;
     }
 
-    const response = await fetch(`${API_URL}${path}`, {
-        method: options.method ?? 'GET',
-        headers,
-        body: isFormData ? options.body as FormData : (options.body ? JSON.stringify(options.body) : undefined),
-        
-    });
+    /*
+        Si el backend no responde (está caído, no hay internet, o se cortó la
+        conexión), fetch no devuelve una respuesta: tira un error del
+        navegador en inglés ("Failed to fetch"). Se reemplaza por un mensaje
+        que el usuario entienda.
+    */
+    let response: Response;
+    try {
+        response = await fetch(`${API_URL}${path}`, {
+            method: options.method ?? 'GET',
+            headers,
+            body: isFormData ? options.body as FormData : (options.body ? JSON.stringify(options.body) : undefined),
+        });
+    } catch {
+        throw new Error(SIN_CONEXION);
+    }
 
     if (!response.ok) {
         if (response.status === 401 && !path.includes('/auth/login')) {
@@ -36,7 +48,9 @@ async function fetchConToken(path: string, options: RequestOptions = {}): Promis
         }
 
         const error = await response.json().catch(() => null);
-        throw new Error(error?.message ?? `Error ${response.status}`);
+        // Los errores de validación vienen en una lista: se muestran uno detrás del otro
+        const mensaje = Array.isArray(error?.message) ? error.message.join('. ') : error?.message;
+        throw new Error(mensaje ?? `Error ${response.status}`);
     }
 
     return response;

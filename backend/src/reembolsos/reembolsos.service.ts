@@ -1,8 +1,17 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { OrigenReembolso, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { AprobarReembolsosDto, BuscarTicketsDto, RechazarReembolsoDto, RegistrarReembolsoDto } from './dtos/reembolsos.dto';
+import { AprobarReembolsosDto, BuscarTicketsDto, RechazarReembolsoDto, RegistrarReembolsoDto, SolicitarDevolucionDto } from './dtos/reembolsos.dto';
+import { esClaveDeOrden } from '../compras/utils/clave-orden';
 import { JORNADAS_CON_DEVOLUCION, MOTIVO_NO_DEVOLVIBLE } from './utils/devoluciones';
+import { plata, registrarAuditoria } from '../auditorias/registrar';
+
+// «General #12, General #13, VIP #3» (hasta 30, para que el detalle no sea interminable)
+const listaDeTickets = (tickets: { numero: string; entrada: { descripcion: string } }[]) =>
+    tickets.slice(0, 30).map((t) => `${t.entrada.descripcion} #${t.numero}`).join(', ') +
+    (tickets.length > 30 ? ` y ${tickets.length - 30} más` : '');
+
+const sumaDe = (montos: { toString(): string }[]) => montos.reduce<number>((suma, m) => suma + Number(m.toString()), 0);
 
 // Lo que se muestra de cada ticket: su lote y jornada, por dónde se vendió y quién lo compró (si fue online)
 const DATOS_TICKET = {
@@ -12,7 +21,12 @@ const DATOS_TICKET = {
     estado: true,
     idVentaPuerta: true,
     entrada: {
-        select: { id: true, descripcion: true, esBoleteria: true, jornada: { select: { id: true, nombre: true, fechaHoraInicio: true, estado: true } } },
+        select: {
+            id: true,
+            descripcion: true,
+            esBoleteria: true,
+            jornada: { select: { id: true, nombre: true, fechaHoraInicio: true, estado: true, evento: { select: { nombre: true } } } },
+        },
     },
     puntoVenta: { select: { nombre: true } },
     orden: { select: { id: true, cliente: { select: { nombre: true, dni: true, email: true, telefono: true } } } },
@@ -34,6 +48,79 @@ type TicketConDatos = Prisma.TicketEventoGetPayload<{ select: typeof DATOS_TICKE
 @Injectable()
 export class ReembolsosService {
     constructor(private prisma: PrismaService) {}
+
+    // ── Lo que hace el comprador desde el link del mail (sin iniciar sesión) ──
+
+    // La clave del link es la misma que la de "ver mi compra": sin ella, el número de orden solo no alcanza
+    private validarClave(idOrden: number, clave: string) {
+        if (!clave || !esClaveDeOrden(idOrden, clave)) {
+            throw new NotFoundException('No encontramos esa compra');
+        }
+    }
+
+    /*
+        Las entradas de una compra online y, de cada una, si se puede pedir la
+        devolución o por qué no (con las mismas reglas que en el panel: jornada
+        suspendida o cancelada, vendida sin usar, no gratuita, sin solicitud).
+    */
+    async deCompra(idOrden: number, clave: string) {
+        this.validarClave(idOrden, clave);
+        const orden = await this.prisma.ordenCompra.findUnique({
+            where: { id: idOrden },
+            select: { id: true, estado: true, cliente: { select: { nombre: true } } },
+        });
+        if (!orden || orden.estado !== 'Aprobada') {
+            throw new NotFoundException('No encontramos esa compra');
+        }
+        const tickets = await this.prisma.ticketEvento.findMany({
+            where: { idOrden },
+            select: { ...DATOS_TICKET, reembolso: { select: { estado: true } } },
+            orderBy: [{ idEntrada: 'asc' }, { id: 'asc' }],
+        });
+        return {
+            orden: { id: orden.id, cliente: orden.cliente?.nombre ?? null },
+            tickets: tickets.map((t) => ({
+                id: t.id,
+                numero: t.numero,
+                precio: t.precio,
+                lote: t.entrada.descripcion,
+                evento: t.entrada.jornada.evento.nombre,
+                jornada: { nombre: t.entrada.jornada.nombre, fechaHoraInicio: t.entrada.jornada.fechaHoraInicio, estado: t.entrada.jornada.estado },
+                // El estado de su solicitud, si tiene una (Pendiente, Procesado o Rechazado)
+                solicitud: t.reembolso?.estado ?? null,
+                ...this.evaluar(t),
+            })),
+        };
+    }
+
+    // El comprador pide la devolución de las entradas que eligió: quedan Pendientes para que el encargado las apruebe
+    async solicitarOnline(idOrden: number, dto: SolicitarDevolucionDto) {
+        this.validarClave(idOrden, dto.clave);
+        return this.prisma.$transaction(async (tx) => {
+            const tickets = await tx.ticketEvento.findMany({
+                where: { id: { in: dto.idsTickets }, idOrden },
+                select: { ...DATOS_TICKET, reembolso: { select: { estado: true } } },
+            });
+            if (tickets.length !== dto.idsTickets.length) {
+                throw new NotFoundException('Alguna de las entradas no es de esta compra');
+            }
+            const problemas = tickets
+                .map((t) => ({ t, ...this.evaluar(t) }))
+                .filter((r) => !r.devolvible)
+                .map((r) => `${r.t.entrada.descripcion} #${r.t.numero}: ${r.motivoNoDevolvible}`);
+            if (problemas.length > 0) {
+                throw new ConflictException(`No se pidió ninguna devolución. ${problemas.join('. ')}`);
+            }
+            const { nuevas, reabiertas } = await this.crearOReabrir(tx, tickets, {
+                origen: 'Online',
+                idUsuarioRegistro: null,
+                motivo: dto.motivo || 'Pedida por el comprador desde el aviso por mail',
+            });
+            return { solicitadas: nuevas + reabiertas, monto: sumaDe(tickets.map((t) => t.precio)) };
+        });
+    }
+
+    // ── Panel (encargado con reembolsos.aprobar) ──
 
     /*
         La pantalla de un evento: sus jornadas suspendidas o canceladas (con
@@ -66,10 +153,10 @@ export class ReembolsosService {
                 },
                 orderBy: { id: 'desc' },
             }),
-            // Vendidos sin entrar y sin solicitud: lo que todavía podría pedir devolución
+            // Vendidos sin entrar y sin solicitud: lo que todavía podría pedir devolución (los gratuitos no: no hay nada que devolver)
             this.prisma.ticketEvento.groupBy({
                 by: ['idEntrada'],
-                where: { entrada: { jornada: { idEvento, estado: { in: JORNADAS_CON_DEVOLUCION } } }, estado: 'Vendido', reembolso: null },
+                where: { entrada: { jornada: { idEvento, estado: { in: JORNADAS_CON_DEVOLUCION } } }, estado: 'Vendido', reembolso: null, precio: { gt: 0 } },
                 _count: true,
             }),
         ]);
@@ -127,10 +214,14 @@ export class ReembolsosService {
         return tickets.map((t) => ({ ...t, ...this.evaluar(t) }));
     }
 
-    // Si un ticket se puede devolver ahora, o el motivo por el que no
-    private evaluar(t: TicketConDatos): { devolvible: boolean; motivoNoDevolvible: string | null } {
+    /*
+        Si un ticket se puede devolver ahora, o el motivo por el que no. Uno
+        con la solicitud rechazada se puede volver a pedir (por si se rechazó
+        por error): la solicitud se reabre (ver crearOReabrir).
+    */
+    evaluar(t: TicketConDatos): { devolvible: boolean; motivoNoDevolvible: string | null } {
         let motivo: string | null = null;
-        if (t.reembolso) {
+        if (t.reembolso && t.reembolso.estado !== 'Rechazado') {
             motivo = `Ya tiene una solicitud (${t.reembolso.estado === 'Procesado' ? 'aprobada' : t.reembolso.estado.toLowerCase()})`;
         } else if (!JORNADAS_CON_DEVOLUCION.includes(t.entrada.jornada.estado)) {
             motivo = 'Solo se devuelven tickets de jornadas suspendidas o canceladas';
@@ -160,23 +251,63 @@ export class ReembolsosService {
                 throw new ConflictException(`No se cargó ninguna solicitud. ${problemas.join('. ')}`);
             }
 
-            const { count } = await tx.reembolso.createMany({
-                data: tickets.map((t) => ({
-                    idTicket: t.id,
-                    origen: 'Presencial' as const,
-                    idUsuarioRegistro: idUsuario,
-                    motivo: dto.motivo,
-                    monto: t.precio,
-                    estado: 'Pendiente' as const,
-                })),
-                skipDuplicates: true,
+            const { nuevas, reabiertas } = await this.crearOReabrir(tx, tickets, { origen: 'Presencial', idUsuarioRegistro: idUsuario, motivo: dto.motivo });
+            const evento = await tx.evento.findUnique({ where: { id: dto.idEvento }, select: { nombre: true } });
+            await registrarAuditoria(tx, {
+                codigo: 'reembolsos.registrar',
+                descripcion: `Cargó ${tickets.length} solicitud(es) de devolución en el evento "${evento?.nombre}" por ${plata(sumaDe(tickets.map((t) => t.precio)))}` +
+                    (reabiertas > 0 ? ` (${reabiertas} reabierta(s) después de un rechazo)` : '') +
+                    `: ${listaDeTickets(tickets)}. Motivo: ${dto.motivo}`,
+                tabla: 'Reembolsos',
             });
-            // Otro encargado pudo cargar alguna mientras tanto: se deshace todo
-            if (count !== tickets.length) {
-                throw new ConflictException('Algún ticket ya tenía una solicitud. Recargá la pantalla y probá de nuevo');
-            }
-            return { registradas: count };
+            return { registradas: nuevas + reabiertas };
         });
+    }
+
+    /*
+        Deja Pendiente la solicitud de cada ticket: crea las que no existen y
+        reabre las rechazadas (un ticket tiene una sola solicitud, así que la
+        rechazada vuelve a empezar con el motivo nuevo; el rechazo anterior
+        queda en la auditoría). Los tickets ya se evaluaron como devolvibles.
+
+        Las dos operaciones repiten la condición en el where (que no exista /
+        que siga Rechazada): si otro la cargó mientras tanto, la cuenta no
+        cierra y se deshace todo.
+    */
+    async crearOReabrir(
+        tx: Prisma.TransactionClient,
+        tickets: { id: number; precio: Prisma.Decimal; reembolso: { estado: string } | null }[],
+        datos: { origen: OrigenReembolso; idUsuarioRegistro: number | null; motivo: string },
+    ) {
+        const nuevos = tickets.filter((t) => !t.reembolso);
+        const rechazados = tickets.filter((t) => t.reembolso?.estado === 'Rechazado');
+
+        const { count: nuevas } = await tx.reembolso.createMany({
+            data: nuevos.map((t) => ({ idTicket: t.id, ...datos, monto: t.precio, estado: 'Pendiente' as const })),
+            skipDuplicates: true,
+        });
+        let reabiertas = 0;
+        for (const t of rechazados) {
+            const { count } = await tx.reembolso.updateMany({
+                where: { idTicket: t.id, estado: 'Rechazado' },
+                data: {
+                    ...datos,
+                    monto: t.precio,
+                    estado: 'Pendiente',
+                    fechaHora: new Date(),
+                    // Lo de la resolución anterior se limpia: vuelve a estar sin resolver
+                    idUsuario: null,
+                    fechaResolucion: null,
+                    medioDevolucion: null,
+                    comentario: null,
+                },
+            });
+            reabiertas += count;
+        }
+        if (nuevas !== nuevos.length || reabiertas !== rechazados.length) {
+            throw new ConflictException('Algún ticket ya tenía una solicitud. Recargá la pantalla y probá de nuevo');
+        }
+        return { nuevas, reabiertas };
     }
 
     /*
@@ -189,7 +320,7 @@ export class ReembolsosService {
         return this.prisma.$transaction(async (tx) => {
             const solicitudes = await tx.reembolso.findMany({
                 where: { id: { in: dto.ids }, ticket: { entrada: { jornada: { idEvento: dto.idEvento } } } },
-                include: { ticket: { select: { id: true, estado: true } } },
+                include: { ticket: { select: { id: true, estado: true, numero: true, entrada: { select: { descripcion: true } } } } },
             });
             if (solicitudes.length !== dto.ids.length) {
                 throw new NotFoundException('Alguna solicitud no existe o no es de este evento');
@@ -225,19 +356,42 @@ export class ReembolsosService {
                     },
                 });
             }
+            const evento = await tx.evento.findUnique({ where: { id: dto.idEvento }, select: { nombre: true } });
+            await registrarAuditoria(tx, {
+                codigo: 'reembolsos.aprobar',
+                descripcion: `Aprobó ${vendidas.length} devolución(es) en el evento "${evento?.nombre}" por ${plata(sumaDe(vendidas.map((s) => s.monto)))} ` +
+                    `(medio: ${dto.medioDevolucion})` + (vendidas.length ? `: ${listaDeTickets(vendidas.map((s) => s.ticket))}` : '') +
+                    (yaUsadas.length ? `. Se rechazaron solas ${yaUsadas.length} porque el ticket ya se había usado: ${listaDeTickets(yaUsadas.map((s) => s.ticket))}` : ''),
+                tabla: 'Reembolsos',
+                idRegistro: dto.ids.length === 1 ? dto.ids[0] : undefined,
+            });
             return { aprobadas: vendidas.length, rechazadas: yaUsadas.length };
         });
     }
 
     async rechazar(id: number, dto: RechazarReembolsoDto, idUsuario: number) {
-        const { count } = await this.prisma.reembolso.updateMany({
-            where: { id, estado: 'Pendiente' },
-            data: { estado: 'Rechazado', idUsuario, fechaResolucion: new Date(), comentario: dto.comentario },
+        return this.prisma.$transaction(async (tx) => {
+            const { count } = await tx.reembolso.updateMany({
+                where: { id, estado: 'Pendiente' },
+                data: { estado: 'Rechazado', idUsuario, fechaResolucion: new Date(), comentario: dto.comentario },
+            });
+            if (count === 0) {
+                const existe = await tx.reembolso.count({ where: { id } });
+                throw existe ? new ConflictException('La solicitud ya se resolvió') : new NotFoundException('No existe la solicitud');
+            }
+            const rechazada = await tx.reembolso.findUniqueOrThrow({ where: { id } });
+            const ticket = await tx.ticketEvento.findUniqueOrThrow({
+                where: { id: rechazada.idTicket },
+                select: { numero: true, entrada: { select: { descripcion: true, jornada: { select: { evento: { select: { nombre: true } } } } } } },
+            });
+            await registrarAuditoria(tx, {
+                codigo: 'reembolsos.rechazar',
+                descripcion: `Rechazó la devolución de ${listaDeTickets([ticket])} (${plata(rechazada.monto)}) del evento "${ticket.entrada.jornada.evento.nombre}"` +
+                    (dto.comentario ? `. Motivo: ${dto.comentario}` : ''),
+                tabla: 'Reembolsos',
+                idRegistro: id,
+            });
+            return rechazada;
         });
-        if (count === 0) {
-            const existe = await this.prisma.reembolso.count({ where: { id } });
-            throw existe ? new ConflictException('La solicitud ya se resolvió') : new NotFoundException('No existe la solicitud');
-        }
-        return this.prisma.reembolso.findUnique({ where: { id } });
     }
 }

@@ -1,13 +1,13 @@
-import { Controller, Get, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { AuditoriasService } from './auditorias.service';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { Permisos } from '../auth/decorators/permisos.decorator';
-import { ParseIdPipe } from '../utils/parse-id.pipe';
+import { FiltrosAuditoriaDto } from './dtos/filtros-auditoria.dto';
 
 /*
     La auditoría solo se consulta. Los registros los crea el propio backend
-    (AuditoriasService) cuando pasa algo que hay que dejar asentado: si se
+    (registrarAuditoria) cuando pasa algo que hay que dejar asentado: si se
     pudieran crear, editar o borrar desde afuera, el registro dejaría de
     servir como prueba de lo que pasó. Por eso no hay POST, PUT ni DELETE.
 */
@@ -17,13 +17,21 @@ import { ParseIdPipe } from '../utils/parse-id.pipe';
 export class AuditoriasController {
     constructor(private auditoriasService: AuditoriasService) {}
 
+    // Los registros, filtrados y paginados (lo más nuevo primero)
     @Get()
-    findAll() {
-        return this.auditoriasService.findAll()
+    buscar(@Query() filtros: FiltrosAuditoriaDto) {
+        return this.auditoriasService.buscar(filtros);
     }
 
-    @Get(':id')
-    findOne(@Param('id', ParseIdPipe) id: number) {
-        return this.auditoriasService.findOne(id)
+    // Opciones de los filtros: usuarios, módulos y acciones
+    @Get('opciones')
+    opciones() {
+        return this.auditoriasService.opciones();
+    }
+
+    // Los datos del panel de Seguridad
+    @Get('resumen')
+    resumen() {
+        return this.auditoriasService.resumen();
     }
 }

@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common'
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common'
 import { AppController } from './app.controller'
 import { AppService } from './app.service'
 import { PrismaModule } from './prisma/prisma.module'
@@ -25,17 +25,23 @@ import { VentaBuffetModule } from './venta-buffet/venta-buffet.module';
 import { VentaPuertaModule } from './venta-puerta/venta-puerta.module';
 import { RubrosModule } from './rubros/rubros.module';
 import { ProveedoresModule } from './proveedores/proveedores.module';
-import { ProveedorRubroModule } from './proveedor-rubro/proveedor-rubro.module';
 import { MovimientoFinancieroModule } from './movimiento-financiero/movimiento-financiero.module';
 import { AuthModule } from './auth/auth.module';
 import { FuentesIngresoModule } from './fuentes-ingreso/fuentes-ingreso.module';
 import { ComprasModule } from './compras/compras.module';
 import { MercadoPagoModule } from './mercado-pago/mercado-pago.module';
 import { InformesModule } from './informes/informes.module';
+import { VentasModule } from './ventas/ventas.module';
+import { ContextoSolicitudMiddleware } from './utils/contexto-solicitud';
 
 @Module({
-  imports: [PrismaModule, PuntoVentaModule, UsuariosModule, PerfilesModule, UsuarioPerfilModule, PermisoPerfilModule, PermisosModule, AuditoriasModule, EventosModule, EntradasModule, ClientesModule, OrdenCompraModule, TicketEventoModule, ReembolsosModule, AccesosModule, ImagenEventoModule, ProductosModule, ProductoEventoModule, VentaBuffetModule, VentaPuertaModule, RubrosModule, ProveedoresModule, ProveedorRubroModule, MovimientoFinancieroModule, AuthModule, FuentesIngresoModule, ComprasModule, RendicionesModule, EntregasModule, MercadoPagoModule, InformesModule],
+  imports: [PrismaModule, PuntoVentaModule, UsuariosModule, PerfilesModule, UsuarioPerfilModule, PermisoPerfilModule, PermisosModule, AuditoriasModule, EventosModule, EntradasModule, ClientesModule, OrdenCompraModule, TicketEventoModule, ReembolsosModule, AccesosModule, ImagenEventoModule, ProductosModule, ProductoEventoModule, VentaBuffetModule, VentaPuertaModule, RubrosModule, ProveedoresModule, MovimientoFinancieroModule, AuthModule, FuentesIngresoModule, ComprasModule, RendicionesModule, EntregasModule, MercadoPagoModule, InformesModule, VentasModule],
   controllers: [AppController],
   providers: [AppService],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  // En todas las rutas: guarda quién hace el pedido y desde qué IP, para la auditoría (ver utils/contexto-solicitud.ts)
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(ContextoSolicitudMiddleware).forRoutes('*');
+  }
+}

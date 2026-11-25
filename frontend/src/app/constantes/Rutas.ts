@@ -16,6 +16,8 @@ export const RUTAS = {
         comprar: (idEvento: number | string) => `/eventos/${idEvento}/comprar`,
         // A esta pantalla vuelve el cliente desde Mercado Pago (ver MercadoPagoService.crearOrder en el backend)
         resultadoCompra: "/compra/resultado",
+        // A esta pantalla lleva el link del mail de aviso de suspensión (ver AvisosService en el backend)
+        devolucion: "/compra/devolucion",
     },
 
     admin: {
@@ -44,7 +46,12 @@ export const RUTAS = {
         crear: "/admin/eventos/crear",
         detalle:(idEvento: number | string) => `/admin/eventos/${idEvento}`,
         jornada: (idEvento: number | string, idJornada: number | string) => `/admin/eventos/${idEvento}/jornadas/${idJornada}`,
-        ventas:(idEvento: number | string) => `/admin/eventos/${idEvento}/ventas`,
+        // Los tickets vendidos del evento; ?jornada= entra con esa jornada ya filtrada
+        // Las ventas son de una jornada (los totales de todo el evento se ven en su informe)
+        ventas: (idEvento: number | string, idJornada: number | string) =>
+            `/admin/eventos/${idEvento}/jornadas/${idJornada}/ventas`,
+        // Las compras online del evento, con el reenvío de sus entradas por mail
+        ordenes: (idEvento: number | string) => `/admin/eventos/${idEvento}/ordenes`,
         // Los locales a los que se les reparten tickets físicos (su listado es general, no de un evento)
         puntosVenta: "/admin/eventos/puntos-venta",
         // Tickets físicos del evento: entregar por cantidad, o la lista de un lote (?lote=) para corregir

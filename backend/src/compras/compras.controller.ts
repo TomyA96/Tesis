@@ -1,11 +1,16 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query, Request, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { ComprasService } from './compras.service';
 import { CreateCompraDto } from './dtos/create.compra.dto';
+import { ReenviarEntradasDto } from './dtos/reenviar-entradas.dto';
 import { MercadoPagoService } from '../mercado-pago/mercado-pago.service';
 import { claveDeOrden } from './utils/clave-orden';
 import { ParseIdPipe } from '../utils/parse-id.pipe';
+import { AuthGuard } from '../auth/guards/auth.guard';
+import { PermissionsGuard } from '../auth/guards/permissions.guard';
+import { Permisos } from '../auth/decorators/permisos.decorator';
 
 // Rutas públicas: las usa el cliente que compra (sin login) y Mercado Pago.
+// La única excepción es el reenvío de entradas, que se hace desde el panel y pide login y permiso.
 @Controller('compras')
 export class ComprasController {
     constructor(
@@ -30,6 +35,23 @@ export class ComprasController {
     @Get(':id/entradas')
     entradas(@Param('id', ParseIdPipe) id: number, @Query('clave') clave: string | undefined) {
         return this.comprasService.entradasDeCompra(id, clave ?? '');
+    }
+
+    /*
+        POST /compras/5/reenviar-entradas  { "email": "nuevo@mail.com" } (el email es opcional)
+        Desde el panel, cuando el cliente avisa que no le llegó el mail o que
+        escribió mal su email. Los guards van en este método solo: el resto del
+        controlador sigue siendo público. El usuario sale del token.
+    */
+    @Post(':id/reenviar-entradas')
+    @UseGuards(AuthGuard, PermissionsGuard)
+    @Permisos('compras.reenviar')
+    reenviarEntradas(
+        @Param('id', ParseIdPipe) id: number,
+        @Body() data: ReenviarEntradasDto,
+        @Request() request: { user: { sub: number } },
+    ) {
+        return this.comprasService.reenviarEntradas(id, data.email, request.user.sub);
     }
 
     /*

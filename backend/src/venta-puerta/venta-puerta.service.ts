@@ -1,10 +1,10 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { randomUUID } from 'crypto';
 import { EstadoTicket, MedioPagoBuffet, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateVentaPuertaDto } from './dtos/create.venta-puerta.dto';
 import { estaOperable } from '../jornadas/utils/ventana-operacion';
 import { pdfDeTickets } from '../entradas/utils/pdf-tickets';
+import { generarCodigoQR } from '../entradas/utils/tickets';
 
 type Db = PrismaService | Prisma.TransactionClient;
 
@@ -73,7 +73,8 @@ export class VentaPuertaService {
         const deLaJornada = { entrada: { idJornada } };
         const [comprometidos, ingresaron, vendidosEnPuerta] = await Promise.all([
             db.ticketEvento.count({ where: { ...deLaJornada, estado: { in: OCUPAN_EN_PUERTA } } }),
-            db.acceso.count({ where: { ticket: deLaJornada } }),
+            // Los que están adentro en esta fecha (si la jornada se reprogramó, no cuentan los de la fecha original)
+            db.ticketEvento.count({ where: { ...deLaJornada, estado: 'Usado' } }),
             db.ticketEvento.count({ where: { ...deLaJornada, idVentaPuerta: { not: null }, estado: { in: ['Vendido', 'Usado'] } } }),
         ]);
         const porcentaje = capacidad > 0 ? Math.round((comprometidos / capacidad) * 100) : 100;
@@ -265,15 +266,18 @@ export class VentaPuertaService {
         cantidad: number,
     ) {
         const yaEmitidos = await tx.ticketEvento.count({ where: { idEntrada } });
-        const tickets = Array.from({ length: cantidad }, (_, i) => ({
-            idEntrada,
-            idVentaPuerta,
-            idVendedor,
-            codigoQR: randomUUID(),
-            numero: String(yaEmitidos + i + 1),
-            precio,
-            estado: 'Vendido' as const,
-        }));
+        const tickets = Array.from({ length: cantidad }, (_, i) => {
+            const numero = String(yaEmitidos + i + 1);
+            return {
+                idEntrada,
+                idVentaPuerta,
+                idVendedor,
+                codigoQR: generarCodigoQR(idEntrada, numero),
+                numero,
+                precio,
+                estado: 'Vendido' as const,
+            };
+        });
         await tx.ticketEvento.createMany({ data: tickets });
         return tickets;
     }

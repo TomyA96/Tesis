@@ -15,6 +15,7 @@ import { columnasResumenAnual } from "../informes.columns";
 import { RUTAS } from "../../../constantes/Rutas";
 import { formatPesosEnteros } from "../../../utils/formatoPrecio";
 import { getAniosConEventos, getResumenAnual, type ResumenAnual } from "../../../services/informesService";
+import { useActualizarEnVivo } from "../useActualizarEnVivo";
 
 const formatoPorcentaje = (valor: number) => `${valor.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%`;
 
@@ -54,6 +55,15 @@ const InformesHomePage = () => {
             vigente = false;
         };
     }, [anio]);
+
+    // Con alguna jornada en curso, los ingresos se actualizan solos (si falla, quedan los datos anteriores)
+    const hayEnCurso = resumen?.eventos.some((e) => e.ocupacion.jornadas.some((j) => j.enCurso)) ?? false;
+    useActualizarEnVivo(hayEnCurso, () => {
+        if (anio === null) return;
+        getResumenAnual(anio)
+            .then((datos) => setResumen((actual) => (actual?.anio === datos.anio ? datos : actual)))
+            .catch(() => {});
+    });
 
     const encabezado = (
         <EncabezadoPagina

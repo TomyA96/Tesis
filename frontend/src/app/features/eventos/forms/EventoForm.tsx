@@ -38,12 +38,9 @@ const EventoForm = ({ modo, evento, onUpdated, onCancel }: EventoFormProps) => {
         setDatos((prev) => ({ ...prev, [campo]: valor }));
     };
 
-    /*
-        TODO: solo tiene sentido confirmar si hay algo que perder. Compará
-        `datos` contra eventoAFormulario(evento) (la comparación por JSON
-        sirvió en la versión anterior).
-    */
-    const hayCambios = false;
+    // Solo se pregunta al cancelar si hay algo que perder: lo escrito distinto de lo que tiene el evento
+    const original = eventoAFormulario(evento);
+    const hayCambios = datos.nombre !== original.nombre || datos.descripcion !== original.descripcion;
 
     // Vuelve a los valores del evento original y sale del modo edición
     const descartarCambios = () => {
@@ -57,9 +54,19 @@ const EventoForm = ({ modo, evento, onUpdated, onCancel }: EventoFormProps) => {
         e.preventDefault();
         setError("");
 
-        // TODO: validaciones (por ejemplo, nombre no vacío después de trim)
+        // Lo mismo que revisa el backend, para avisar antes de mandar
+        const nombre = datos.nombre.trim();
+        const descripcion = datos.descripcion.trim();
+        if (!nombre) {
+            setError("Ingresá el nombre del evento");
+            return;
+        }
+        if (descripcion.length > 1000) {
+            setError("La descripción no puede superar los 1000 caracteres");
+            return;
+        }
         try {
-            onUpdated(await updateEvento(evento.id, { nombre: datos.nombre, descripcion: datos.descripcion }));
+            onUpdated(await updateEvento(evento.id, { nombre, descripcion }));
         } catch (err) {
             setError(err instanceof Error ? err.message : "Error al modificar el evento");
         }

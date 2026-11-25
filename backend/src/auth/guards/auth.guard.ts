@@ -2,6 +2,7 @@ import {CanActivate, ExecutionContext, Injectable, UnauthorizedException, } from
 import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
 import { UsuariosService } from '../../usuarios/usuarios.service';
+import { contextoSolicitud } from '../../utils/contexto-solicitud';
 
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -37,6 +38,9 @@ export class AuthGuard implements CanActivate {
     }
 
     request['user'] = payload;
+    // Para la auditoría: quién hace este pedido (ver utils/contexto-solicitud.ts)
+    const contexto = contextoSolicitud();
+    if (contexto) contexto.idUsuario = usuario.id;
 
     return true;
   }

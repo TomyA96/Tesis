@@ -1,13 +1,13 @@
 import { IsDate, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min } from "class-validator";
 import { Transform, Type } from "class-transformer";
+import { limpiarTexto } from "../../utils/texto";
 
 /*
-    Quita los espacios de los extremos ANTES de validar: así "   " llega vacío a
-    IsNotEmpty y se rechaza. Si el valor no es texto lo deja igual, para que
-    IsString sea la regla que lo rechace.
+    limpiarTexto quita los espacios de los extremos (y los repetidos) ANTES de
+    validar: así "   " llega vacío a IsNotEmpty y se rechaza. Se re-exporta
+    porque eventos y entradas lo importan desde acá.
 */
-export const limpiarTexto = ({ value }: { value: unknown }) =>
-    typeof value === "string" ? value.trim() : value;
+export { limpiarTexto };
 
 export class CreateJornadaDto {
     @IsOptional()

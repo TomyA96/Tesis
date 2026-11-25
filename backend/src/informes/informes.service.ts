@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { estaOperable } from '../jornadas/utils/ventana-operacion';
 import { EstadoEvento, EstadoTicket, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -46,12 +47,40 @@ const PENDIENTE_DE_RENDIR: Prisma.TicketEventoWhereInput = {
 };
 
 /*
-    Una jornada realizada es la que ya se hizo: cerrada (Finalizado), o activa
-    con la fecha de fin ya pasada. Las canceladas y suspendidas no cuentan.
-    Solo esas entran en la ocupación: una que todavía no ocurrió daría 0%.
+    En qué situación está una jornada. Realizada es la que ya se hizo: cerrada
+    (Finalizado), o activa con la fecha de fin ya pasada. Solo las realizadas
+    entran en la ocupación (una que no ocurrió daría 0%); de las demás, los
+    informes dicen por qué no hay dato.
 */
-const estaRealizada = (j: { estado: EstadoEvento; fechaHoraFin: Date }, ahora: Date) =>
-    j.estado === 'Finalizado' || (j.estado === 'Activo' && j.fechaHoraFin <= ahora);
+export type SituacionJornada = 'Realizada' | 'EnCurso' | 'IngresosAbiertos' | 'NoComenzo' | 'Suspendida' | 'Cancelada' | 'SinPublicar';
+
+// Las que se siguen en vivo: ya pasa gente por el control de acceso y todavía no terminaron
+const EN_VIVO: SituacionJornada[] = ['EnCurso', 'IngresosAbiertos'];
+
+type JornadaConFechas = { estado: EstadoEvento; fechaHoraInicio: Date; fechaHoraFin: Date };
+
+const situacionDeJornada = (j: JornadaConFechas, ahora: Date): SituacionJornada => {
+    if (j.estado === 'Cancelado') return 'Cancelada';
+    if (j.estado === 'Suspendido') return 'Suspendida';
+    if (j.estado === 'Borrador') return 'SinPublicar';
+    if (j.estado === 'Finalizado' || j.fechaHoraFin <= ahora) return 'Realizada';
+    if (j.fechaHoraInicio <= ahora) return 'EnCurso';
+    // Antes de empezar, los accesos ya están habilitados (ver ventana-operacion.ts)
+    return estaOperable(j, ahora) ? 'IngresosAbiertos' : 'NoComenzo';
+};
+
+const estaRealizada = (j: JornadaConFechas, ahora: Date) => situacionDeJornada(j, ahora) === 'Realizada';
+
+/*
+    La de un evento entero, a partir de sus jornadas: si alguna ya se hizo es
+    Realizada; si no, manda lo que todavía puede pasar (en curso, por empezar,
+    suspendida) y recién después que esté cancelado.
+*/
+const PRIORIDAD: SituacionJornada[] = ['Realizada', 'EnCurso', 'IngresosAbiertos', 'NoComenzo', 'Suspendida', 'Cancelada', 'SinPublicar'];
+const situacionDeEvento = (jornadas: JornadaConFechas[], ahora: Date): SituacionJornada => {
+    const situaciones = new Set(jornadas.map((j) => situacionDeJornada(j, ahora)));
+    return PRIORIDAD.find((s) => situaciones.has(s)) ?? 'SinPublicar';
+};
 
 // La respuesta va en números (no Decimal) para que el frontend arme los gráficos directo
 const plata = (monto: Prisma.Decimal) => monto.toDecimalPlaces(2).toNumber();
@@ -155,7 +184,7 @@ export class InformesService {
             }),
             this.prisma.ticketEvento.groupBy({
                 by: ['idEntrada'],
-                where: { ...delAnio, accesos: { isNot: null } },
+                where: { ...delAnio, accesos: { some: {} } },
                 _count: true,
             }),
             // Las ventas anuladas (errores de la caja) no cuentan
@@ -215,19 +244,27 @@ export class InformesService {
             if (idJornada !== undefined) asistentesDeJornada.set(idJornada, (asistentesDeJornada.get(idJornada) ?? 0) + g._count);
         }
 
-        // La ocupación es solo de las jornadas realizadas (ver estaRealizada)
+        /*
+            Los totales de ocupación son solo de las jornadas realizadas (ver
+            estaRealizada). Las que están en curso van en el detalle, marcadas,
+            para seguir en vivo cuánta gente va entrando: no suman al total
+            porque una recién empezada bajaría el porcentaje.
+        */
         const ahora = new Date();
         const filas = eventos.map((evento) => {
             const a = acumulado.get(evento.id)!;
             const recaudado = a.entradas.add(a.buffet).add(a.otrosIngresos);
             const gastado = a.gastos.add(a.comisiones);
 
-            const realizadas = evento.jornadas
-                .filter((j) => estaRealizada(j, ahora))
+            const conOcupacion = evento.jornadas
+                .filter((j) => estaRealizada(j, ahora) || EN_VIVO.includes(situacionDeJornada(j, ahora)))
                 .map((j) => {
                     const asistentes = asistentesDeJornada.get(j.id) ?? 0;
                     return {
                         id: j.id,
+                        situacion: situacionDeJornada(j, ahora),
+                        // En vivo: sus ingresos todavía pueden subir
+                        enCurso: EN_VIVO.includes(situacionDeJornada(j, ahora)),
                         nombre: j.nombre,
                         fechaHoraInicio: j.fechaHoraInicio,
                         asistentes,
@@ -236,6 +273,7 @@ export class InformesService {
                     };
                 });
             // Total de asistentes sobre total de capacidad, no el promedio de los porcentajes: así pesa más la jornada más grande
+            const realizadas = conOcupacion.filter((j) => !j.enCurso);
             const asistentesRealizadas = realizadas.reduce((suma, j) => suma + j.asistentes, 0);
             const capacidadRealizadas = realizadas.reduce((suma, j) => suma + j.capacidad, 0);
 
@@ -256,10 +294,12 @@ export class InformesService {
                 gastado: plata(gastado),
                 ganancia: plata(recaudado.sub(gastado)),
                 ocupacion: {
+                    // Cuando no hay porcentaje, dice por qué
+                    situacion: situacionDeEvento(evento.jornadas, ahora),
                     asistentes: asistentesRealizadas,
                     capacidad: capacidadRealizadas,
                     porcentaje: porcentaje(asistentesRealizadas, capacidadRealizadas),
-                    jornadas: realizadas,
+                    jornadas: conOcupacion,
                 },
             };
         });
@@ -358,7 +398,7 @@ export class InformesService {
                 },
             }),
             this.prisma.ticketEvento.groupBy({ by: ['idEntrada'], where: delEvento, _count: true }),
-            this.prisma.ticketEvento.groupBy({ by: ['idEntrada'], where: { ...delEvento, accesos: { isNot: null } }, _count: true }),
+            this.prisma.ticketEvento.groupBy({ by: ['idEntrada'], where: { ...delEvento, accesos: { some: {} } }, _count: true }),
             this.prisma.ticketEvento.groupBy({
                 by: ['idEntrada'],
                 where: { ...delEvento, ...PENDIENTE_DE_RENDIR },
@@ -442,6 +482,7 @@ export class InformesService {
                 capacidad: jornada.capacidad,
                 estado: jornada.estado,
                 realizada: estaRealizada(jornada, ahora),
+                situacion: situacionDeJornada(jornada, ahora),
                 entradas: {
                     emitidas: lotesDeJornada.reduce((suma, l) => suma + contar(emitidosPorLote, l.id), 0),
                     vendidas: vendidosDeJornada.length,

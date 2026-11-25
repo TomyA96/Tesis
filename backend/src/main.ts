@@ -3,6 +3,10 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { ValidationPipe } from '@nestjs/common';
 import { errorDeValidacion } from './utils/mensajes-validacion';
+import { FiltroErrores } from './utils/filtro-errores';
+import { RechazarNulosPipe } from './utils/rechazar-nulos.pipe';
+import { PrismaService } from './prisma/prisma.service';
+import { frontendUrl } from './utils/configuracion';
 import { join } from 'path';
 import { NestExpressApplication } from '@nestjs/platform-express';
 
@@ -10,15 +14,20 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
   app.enableCors({
-    origin: 'http://localhost:5173',
+    // Solo se aceptan pedidos de la página del sistema: FRONTEND_URL del .env (ver utils/configuracion.ts)
+    origin: frontendUrl(),
   });
 
-  app.useGlobalPipes(new ValidationPipe({
+  app.useGlobalPipes(new RechazarNulosPipe(), new ValidationPipe({
     whitelist: true,              // elimina campos no declarados en el DTO
     forbidNonWhitelisted: true,    // rechaza el request si vienen campos extra
     transform: true,
     exceptionFactory: errorDeValidacion, // mensajes en castellano (ver utils/mensajes-validacion.ts)
   }));
+
+  // Los errores que arma Nest en inglés salen en castellano, y los inesperados sin detalles internos (ver utils/filtro-errores.ts)
+  // (también registra en la auditoría los accesos denegados: por eso recibe la conexión a la base)
+  app.useGlobalFilters(new FiltroErrores(app.get(PrismaService)));
 
   app.useStaticAssets(join(process.cwd(), 'uploads'), {
     prefix: '/uploads',

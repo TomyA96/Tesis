@@ -4,6 +4,11 @@ import { Prisma } from '@prisma/client';
 import { CreateProveedorDto } from './dtos/create.proveedor.dto';
 import { UpdateProveedorDto } from './dtos/update.proveedor.dto';
 import { mismoNombre } from '../utils/texto';
+import { bloquear } from '../utils/bloqueo';
+import { cambioDeLista, describirCambios, detalleEdicion, registrarAuditoria, simple } from '../auditorias/registrar';
+
+// Los datos de un proveedor (o de una fuente) que se muestran en la auditoría al editarlo
+export const CAMPOS_CONTACTO = { nombre: 'Nombre', email: 'Email', telefono: 'Teléfono', estado: ['Estado', simple] } as const;
 
 @Injectable()
 export class ProveedoresService {
@@ -43,8 +48,8 @@ export class ProveedoresService {
     }
 
     // Proveedor.nombre tampoco es @unique, mismo criterio que en rubros.
-    private async validarNombreDisponible(nombre: string, idIgnorado?: number) {
-        const otros = await this.prisma.proveedor.findMany({
+    private async validarNombreDisponible(nombre: string, idIgnorado?: number, db: Prisma.TransactionClient = this.prisma) {
+        const otros = await db.proveedor.findMany({
             where: { id: idIgnorado ? { not: idIgnorado } : undefined },
             select: { nombre: true },
         });
@@ -103,15 +108,18 @@ export class ProveedoresService {
     async create(data: CreateProveedorDto) {
         const { idsRubros, estado, ...datosProveedor } = data;
 
-        await this.validarNombreDisponible(data.nombre);
         await this.validarTiposRubros(idsRubros);
 
         /*
             Transacción: el proveedor y sus rubros se guardan como un todo o nada.
             Si falla el createMany de rubros, el proveedor tampoco queda creado.
+            El nombre se revisa adentro, con candado: dos altas al mismo tiempo
+            no pueden crear el mismo proveedor (ver utils/bloqueo.ts).
         */
         try {
             return await this.prisma.$transaction(async (tx) => {
+                await bloquear(tx, 'proveedores');
+                await this.validarNombreDisponible(data.nombre, undefined, tx);
                 const proveedor = await tx.proveedor.create({
                     data: { ...datosProveedor, estado: estado ?? 'Activo' },
                 });
@@ -120,6 +128,13 @@ export class ProveedoresService {
                     data: idsRubros.map((idRubro) => ({ idProveedor: proveedor.id, idRubro })),
                 });
 
+                const rubros = await tx.rubro.findMany({ where: { id: { in: idsRubros } }, select: { nombre: true } });
+                await registrarAuditoria(tx, {
+                    codigo: 'proveedores.crear',
+                    descripcion: `Creó el proveedor "${proveedor.nombre}" (rubros: ${rubros.map((r) => r.nombre).join(', ')})`,
+                    tabla: 'Proveedores',
+                    idRegistro: proveedor.id,
+                });
                 return proveedor;
             });
         } catch (err) {
@@ -135,9 +150,6 @@ export class ProveedoresService {
             throw new NotFoundException('No existe el proveedor que intentás editar');
         }
 
-        if (data.nombre) {
-            await this.validarNombreDisponible(data.nombre, id);
-        }
         if (idsRubros) {
             await this.validarTiposRubros(idsRubros);
             await this.validarRubrosQuitados(id, proveedor.rubros.filter((r) => !idsRubros.includes(r.id)));
@@ -145,6 +157,10 @@ export class ProveedoresService {
 
         try {
             return await this.prisma.$transaction(async (tx) => {
+                if (data.nombre) {
+                    await bloquear(tx, 'proveedores');
+                    await this.validarNombreDisponible(data.nombre, id, tx);
+                }
                 const actualizado = await tx.proveedor.update({ where: { id }, data: datosProveedor });
 
                 // Solo tocamos los rubros si el body los trajo (igual que los permisos de un perfil)
@@ -155,6 +171,18 @@ export class ProveedoresService {
                     });
                 }
 
+                const cambios = describirCambios(proveedor, datosProveedor, CAMPOS_CONTACTO);
+                if (idsRubros) {
+                    const nuevos = await tx.rubro.findMany({ where: { id: { in: idsRubros } }, select: { nombre: true } });
+                    const cambio = cambioDeLista('Rubros', proveedor.rubros.map((r) => r.nombre), nuevos.map((r) => r.nombre));
+                    if (cambio) cambios.push(cambio);
+                }
+                await registrarAuditoria(tx, {
+                    codigo: 'proveedores.editar',
+                    descripcion: detalleEdicion(`el proveedor "${proveedor.nombre}"`, cambios),
+                    tabla: 'Proveedores',
+                    idRegistro: id,
+                });
                 return actualizado;
             });
         } catch (err) {
@@ -179,7 +207,14 @@ export class ProveedoresService {
         // Primero las filas de la tabla intermedia, si no la FK no deja borrar el proveedor.
         return this.prisma.$transaction(async (tx) => {
             await tx.proveedorRubro.deleteMany({ where: { idProveedor: id } });
-            return tx.proveedor.delete({ where: { id } });
+            const eliminado = await tx.proveedor.delete({ where: { id } });
+            await registrarAuditoria(tx, {
+                codigo: 'proveedores.eliminar',
+                descripcion: `Eliminó el proveedor "${proveedor.nombre}"`,
+                tabla: 'Proveedores',
+                idRegistro: id,
+            });
+            return eliminado;
         });
     }
 }

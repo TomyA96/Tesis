@@ -1,4 +1,5 @@
-import { ArrayMinSize, ArrayUnique, IsArray, IsInt, IsNumber, Max, Min } from "class-validator";
+import { ArrayMinSize, ArrayUnique, IsArray, IsNumber, Max, Min } from "class-validator";
+import { EsId, HastaDosDecimales, MAX_MONTO } from '../../utils/validaciones';
 
 /*
     Configurar la boletería: solo el precio y en qué jornadas. El nombre
@@ -9,11 +10,12 @@ export class ConfigurarBoleteriaDto {
     @IsArray()
     @ArrayMinSize(1, { message: "Elegí al menos una jornada" })
     @ArrayUnique()
-    @IsInt({ each: true })
+    @EsId({ each: true })
     idsJornadas!: number[];
 
-    @IsNumber({ maxDecimalPlaces: 2 }, { message: "El precio tiene que ser un número con hasta 2 decimales" })
+    @IsNumber({}, { message: "El precio tiene que ser un número" })
+    @HastaDosDecimales({ message: "El precio puede tener hasta 2 decimales" })
     @Min(0, { message: "El precio no puede ser negativo" })
-    @Max(100_000_000, { message: "El precio es demasiado alto" })
+    @Max(MAX_MONTO, { message: "El precio no puede superar los $100.000.000" })
     precio!: number;
 }

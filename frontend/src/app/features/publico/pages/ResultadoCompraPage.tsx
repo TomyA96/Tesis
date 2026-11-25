@@ -97,7 +97,8 @@ const ResultadoCompraPage = () => {
                         <Mensaje
                             icono={<CircleCheck className="h-12 w-12 text-green-600" />}
                             titulo="¡Compra confirmada!"
-                            texto={`Tu pago se acreditó y tus entradas quedaron a tu nombre. Número de compra: ${idOrden}.`}
+                            // Sin "tu pago se acreditó": también llegan acá las compras gratuitas, que no tienen pago
+                            texto={`Tus entradas quedaron a tu nombre. Número de compra: ${idOrden}.`}
                         />
                         {clave && <EntradasCompradas idOrden={idOrden} clave={clave} />}
                     </>

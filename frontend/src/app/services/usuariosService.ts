@@ -13,7 +13,8 @@ export interface Usuario {
     password: string;
     estado:EstadoUsuario;
     ultimoAcceso: string | null;
-    perfiles: { idPerfil: number; perfil: { nombre: string } }[];
+    // esAdministrador: es el perfil Administrador del sistema (decide quién puede editar o eliminar a este usuario)
+    perfiles: { idPerfil: number; perfil: { nombre: string; esAdministrador: boolean } }[];
 
 }
 

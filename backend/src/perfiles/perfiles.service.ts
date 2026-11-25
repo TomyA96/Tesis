@@ -7,14 +7,23 @@ import { CreatePerfilDto } from './dtos/create.perfil.dto';
 import { UpdatePerfilDto } from './dtos/update.perfil.dto';
 import {  Prisma } from '@prisma/client';
 import { mismoNombre } from '../utils/texto';
+import { bloquear } from '../utils/bloqueo';
+import { cambioDeLista, describirCambios, detalleEdicion, registrarAuditoria } from '../auditorias/registrar';
+
+// Los códigos de unos permisos, para el detalle de la auditoría ("usuarios.ver, eventos.crear")
+const codigosDePermisos = async (db: Prisma.TransactionClient, ids: number[]) =>
+    (await db.permiso.findMany({ where: { id: { in: ids } }, select: { codigo: true }, orderBy: { codigo: 'asc' } })).map((p) => p.codigo);
 
 
 @Injectable()
 export class PerfilesService {
     constructor(private prisma: PrismaService) {}
 
+    // Con los permisos de cada perfil: la pantalla los usa para filtrar por nombre de permiso o por módulo
     findAll() {
-    return this.prisma.perfil.findMany();
+    return this.prisma.perfil.findMany({
+      include: { permisos: { select: { permiso: { select: { codigo: true, descripcion: true } } } } },
+    });
   }
 
     findOne(id: number) {
@@ -26,8 +35,8 @@ export class PerfilesService {
         "cajero" serían el mismo perfil para quien los ve en la lista. La base
         solo controla el nombre exacto (@unique), así que se revisa acá.
     */
-    private async validarNombreDisponible(nombre: string, idIgnorado?: number) {
-        const otros = await this.prisma.perfil.findMany({
+    private async validarNombreDisponible(nombre: string, idIgnorado?: number, db: Prisma.TransactionClient = this.prisma) {
+        const otros = await db.perfil.findMany({
             where: { id: idIgnorado ? { not: idIgnorado } : undefined },
             select: { nombre: true },
         });
@@ -39,10 +48,12 @@ export class PerfilesService {
     async createPerfil(data: CreatePerfilDto)  {
         //separo los datos
         const {idsPermisos, ...datosPerfil} = data
-        await this.validarNombreDisponible(data.nombre);
-        //armo una transaccion conjunta de 2 querys 
-        try{ 
+        //armo una transaccion conjunta de 2 querys
+        try{
             return await this.prisma.$transaction(async (tx) => {
+            // El nombre se revisa adentro, con candado: dos altas al mismo tiempo no crean "Cajero" y "cajero" (ver utils/bloqueo.ts)
+            await bloquear(tx, 'perfiles');
+            await this.validarNombreDisponible(data.nombre, undefined, tx);
             //creo el perfil
             const perfil = await tx.perfil.create({data: datosPerfil})
             //creo la convinacion con los permisos para el perfil
@@ -52,6 +63,12 @@ export class PerfilesService {
                     idPerfil: perfil.id , idPermiso: idPermiso
                 }))
             })
+            await registrarAuditoria(tx, {
+                codigo: 'perfiles.crear',
+                descripcion: `Creó el perfil "${perfil.nombre}" con los permisos ${(await codigosDePermisos(tx, idsPermisos)).join(', ')}`,
+                tabla: 'Perfiles',
+                idRegistro: perfil.id,
+            });
             return perfil
         })}
         catch(err){
@@ -81,11 +98,16 @@ export class PerfilesService {
     async updatePerfil(id: number, data: UpdatePerfilDto) {
         await this.validarNoEsAdministrador(id);
         const {idsPermisos, ...datosPerfil} = data;
-        if (data.nombre) {
-            await this.validarNombreDisponible(data.nombre, id);
-        }
         try{
             return await this.prisma.$transaction(async (tx) => {
+                if (data.nombre) {
+                    await bloquear(tx, 'perfiles');
+                    await this.validarNombreDisponible(data.nombre, id, tx);
+                }
+                const anterior = await tx.perfil.findUniqueOrThrow({
+                    where: { id },
+                    include: { permisos: { select: { permiso: { select: { codigo: true } } } } },
+                });
                 const perfil = await tx.perfil.update({where: {id}, data: datosPerfil})
                 if (idsPermisos){
                     await tx.permisoPerfil.deleteMany({where: {idPerfil: id}})
@@ -95,6 +117,18 @@ export class PerfilesService {
                         }))
                     })
                 }
+                // Qué cambió, incluidos los permisos que se agregaron y quitaron
+                const cambios = describirCambios(anterior, datosPerfil, { nombre: 'Nombre', descripcion: 'Descripción' });
+                if (idsPermisos) {
+                    const cambio = cambioDeLista('Permisos', anterior.permisos.map((p) => p.permiso.codigo), await codigosDePermisos(tx, idsPermisos));
+                    if (cambio) cambios.push(cambio);
+                }
+                await registrarAuditoria(tx, {
+                    codigo: 'perfiles.editar',
+                    descripcion: detalleEdicion(`el perfil "${anterior.nombre}"`, cambios),
+                    tabla: 'Perfiles',
+                    idRegistro: id,
+                });
                 return perfil
             })
         }catch(err){
@@ -120,6 +154,12 @@ export class PerfilesService {
             return await this.prisma.$transaction(async (tx) => {
                 await tx.permisoPerfil.deleteMany({where: {idPerfil: id}});
                 const perfil = await tx.perfil.delete({where: { id }})
+                await registrarAuditoria(tx, {
+                    codigo: 'perfiles.eliminar',
+                    descripcion: `Eliminó el perfil "${perfil.nombre}"`,
+                    tabla: 'Perfiles',
+                    idRegistro: id,
+                });
                 return perfil
             }) 
             

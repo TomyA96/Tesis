@@ -1,6 +1,7 @@
 import { IsEnum, IsNotEmpty, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
-import { Transform, Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import { limpiarTexto } from '../../utils/texto';
+import { HastaDosDecimales, MAX_MONTO, textoANumero } from '../../utils/validaciones';
 import { EstadoProducto, TipoProducto } from '@prisma/client';
 
 export class CreateProductoDto {
@@ -16,13 +17,15 @@ export class CreateProductoDto {
     tipo!: TipoProducto;
 
     /*
-        maxDecimalPlaces: 2 porque es plata. @Type(() => Number) convierte el
-        valor por si llega como string desde el formulario.
+        Hasta 2 decimales porque es plata. textoANumero convierte el valor por
+        si llega como texto ("1500"), pero no inventa números: true o "" se
+        rechazan (con @Type(() => Number), true pasaba como 1).
     */
-    @Type(() => Number)
-    @IsNumber({ maxDecimalPlaces: 2 }, { message: 'El precio debe ser un número con hasta 2 decimales' })
+    @Transform(textoANumero)
+    @IsNumber({}, { message: 'El precio tiene que ser un número' })
+    @HastaDosDecimales({ message: 'El precio puede tener hasta 2 decimales' })
     @Min(0, { message: 'El precio no puede ser negativo' })
-    @Max(100_000_000, { message: 'El precio no puede superar los $100.000.000' })
+    @Max(MAX_MONTO, { message: 'El precio no puede superar los $100.000.000' })
     precio!: number;
 
     // Si no viene, el service lo crea como Disponible.

@@ -8,6 +8,7 @@ import { Shield } from "lucide-react";
 import ConfirmarAccion from "../../../../ui/componentes/ConfirmarAccion";
 import ContenedorDatos from "../../../../ui/componentes/ContenedorDatos";
 import { useState, useEffect, useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
 import { deleteUsuario, getUsuarios } from "../../../../services/usuariosService.ts";
 import type { Usuario } from "../../../../services/usuariosService.ts";
 import { columnasUsuario } from "../usuarios.columns.ts";
@@ -21,8 +22,10 @@ type ModalUsuarios = "crearUsuario" | "editarUsuario" | "eliminarUsuario" | null
 // ── COMPONENTE PRINCIPAL ─────────────────────────────────────────────────────
 const UsuariosPage = () => {
     // El usuario logueado no puede eliminarse a sí mismo (el backend también lo impide)
-    const { user } = useAuth();
-    const [activarModal, setActivarModal] = useState<ModalUsuarios>(null);
+    const { user, puede } = useAuth();
+    // Con ?crear=1 (el botón "Crear usuario" del panel de Seguridad) se abre directo el alta
+    const [params] = useSearchParams();
+    const [activarModal, setActivarModal] = useState<ModalUsuarios>(() => (params.get("crear") ? "crearUsuario" : null));
     const [usuarios, setUsuarios] = useState<Usuario[]>([]);
     const [error, setError] = useState("");
     const [usuarioSeleccionado, setUsuarioSeleccionado] = useState<Usuario | null>(null);
@@ -54,7 +57,20 @@ const UsuariosPage = () => {
         () => aplicarFiltrosUsuarios(usuarios, filtros),
         [usuarios, filtros]
     );
-    console.log(usuarios)
+
+    /*
+        Qué botones ve cada uno en cada fila, con las mismas reglas que el
+        backend (que es el que decide de verdad):
+        - Editar: hace falta usuarios.editar, y a un administrador solo lo edita otro administrador.
+        - Eliminar: hace falta usuarios.eliminar, nadie se elimina a sí mismo, y a un
+          administrador solo lo elimina otro administrador.
+        (El backend además exige, al editar, tener todos los permisos del otro.)
+    */
+    const esAdministrador = (u: Usuario) => u.perfiles.some((p) => p.perfil.esAdministrador);
+    const soyAdministrador = usuarios.some((u) => u.id === user?.id && esAdministrador(u));
+    const puedeEditar = (row: Usuario) => puede("usuarios.editar") && (soyAdministrador || !esAdministrador(row));
+    const puedeEliminar = (row: Usuario) =>
+        puede("usuarios.eliminar") && row.id !== user?.id && (soyAdministrador || !esAdministrador(row));
   
     
     return (
@@ -93,7 +109,7 @@ const UsuariosPage = () => {
                     actions={(row) => (
                         // flex + gap reemplaza el mr-2 hardcodeado
                         <div className="grid grid-cols-2 gap-2">
-                            <Btn
+                            {puedeEditar(row) && <Btn
                                 size="sm"
                                 variant="outline"
                                 onClick={() => {
@@ -102,8 +118,8 @@ const UsuariosPage = () => {
                                 }}
                             >
                                 Editar
-                            </Btn>
-                            {row.id !== user?.id && <Btn
+                            </Btn>}
+                            {puedeEliminar(row) && <Btn
                                 size="sm"
                                 variant="danger"
                                 onClick={() => {

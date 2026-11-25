@@ -6,6 +6,8 @@ export interface Perfil {
   descripcion: string | null;
   // El perfil Administrador del sistema: tiene todos los permisos y no se edita ni se elimina
   esAdministrador: boolean;
+  // Los permisos del perfil (los trae el listado, para poder filtrar por permiso o por módulo)
+  permisos?: { permiso: { codigo: string; descripcion: string | null } }[];
 }
 export interface CrearPerfil{
   nombre: string;

@@ -8,8 +8,34 @@ import type { EstadoEvento } from "./eventosService";
     cuando no hay sobre qué calcularlos (capacidad o recaudación en cero).
 */
 
+// Por qué una jornada (o un evento) no tiene ocupación que mostrar; "Realizada" es la que sí
+export type SituacionJornada = "Realizada" | "EnCurso" | "IngresosAbiertos" | "NoComenzo" | "Suspendida" | "Cancelada" | "SinPublicar";
+
+// Las que se siguen en vivo: ya pasa gente por el control de acceso (desde 2 h antes) y todavía no terminaron
+export const estaEnVivo = (situacion: SituacionJornada) => situacion === "EnCurso" || situacion === "IngresosAbiertos";
+
+export const textoSituacionJornada: Record<SituacionJornada, string> = {
+    Realizada: "Sin datos",
+    EnCurso: "En curso",
+    IngresosAbiertos: "Ingresos abiertos",
+    NoComenzo: "Aún no comienza",
+    Suspendida: "Suspendida",
+    Cancelada: "Cancelada",
+    SinPublicar: "Sin publicar",
+};
+
+// Lo mismo dicho de un evento
+export const textoSituacionEvento: Record<SituacionJornada, string> = {
+    ...textoSituacionJornada,
+    Suspendida: "Suspendido",
+    Cancelada: "Cancelado",
+};
+
 export interface OcupacionJornada {
     id: number;
+    // En vivo (ingresos abiertos o en curso): sus ingresos todavía pueden subir y no cuentan en el total del evento
+    enCurso: boolean;
+    situacion: SituacionJornada;
     nombre: string | null;
     fechaHoraInicio: string;
     asistentes: number;
@@ -33,8 +59,9 @@ export interface EventoResumen {
     recaudado: number;
     gastado: number;
     ganancia: number;
-    // Solo de las jornadas ya realizadas; el detalle de cada una es para desplegar el gráfico
+    // Totales: solo de las jornadas ya realizadas. El detalle (para desplegar el gráfico) incluye también las en curso
     ocupacion: {
+        situacion: SituacionJornada;
         asistentes: number;
         capacidad: number;
         porcentaje: number | null;
@@ -77,6 +104,7 @@ export interface InformeJornada {
     estado: EstadoEvento;
     // Ya se hizo (cerrada, o activa con la fecha de fin pasada): solo esas cuentan para la ocupación
     realizada: boolean;
+    situacion: SituacionJornada;
     entradas: {
         emitidas: number;
         vendidas: number;

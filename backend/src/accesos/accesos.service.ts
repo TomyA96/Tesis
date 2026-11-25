@@ -27,7 +27,8 @@ const ESTADOS_MANUAL: EstadoTicket[] = ['Asignado', 'Vendido'];
 
 const INCLUIR_TICKET = {
     entrada: { include: { jornada: true } },
-    accesos: { include: { usuario: { select: { nombre: true } } } },
+    // El último ingreso (para decir a qué hora entró si lo quieren pasar de nuevo)
+    accesos: { include: { usuario: { select: { nombre: true } } }, orderBy: { fechaHora: 'desc' }, take: 1 },
 } satisfies Prisma.TicketEventoInclude;
 
 type TicketConRelaciones = Prisma.TicketEventoGetPayload<{ include: typeof INCLUIR_TICKET }>;
@@ -54,13 +55,17 @@ export class AccesosService {
         });
     }
 
-    // Cuántos ingresaron sobre la capacidad de la jornada
+    /*
+        Cuántos ingresaron sobre la capacidad de la jornada. Se cuentan los
+        tickets Usados y no los registros de acceso: si la jornada se
+        reprogramó, los ingresos de la fecha original no cuentan para la nueva.
+    */
     async resumen(idJornada: number) {
         const jornada = await this.prisma.jornada.findUnique({ where: { id: idJornada }, select: { capacidad: true } });
         if (!jornada) {
             throw new NotFoundException('La jornada no existe');
         }
-        const ingresaron = await this.prisma.acceso.count({ where: { ticket: { entrada: { idJornada } } } });
+        const ingresaron = await this.prisma.ticketEvento.count({ where: { entrada: { idJornada }, estado: 'Usado' } });
         return { ingresaron, capacidad: jornada.capacidad };
     }
 
@@ -142,9 +147,13 @@ export class AccesosService {
                 `Este ticket es de otra jornada: ${otra.nombre ?? `#${otra.id}`} (${dia(otra.fechaHoraInicio)})`,
             );
         }
-        if (ticket.accesos) {
+        // Usado = ya entró en esta fecha (si la jornada se reprogramó, al reprogramar volvió a su estado anterior)
+        if (ticket.estado === 'Usado') {
+            const ultimo = ticket.accesos[0];
             throw new ConflictException(
-                `Este ticket ya ingresó a las ${hora(ticket.accesos.fechaHora)} (registrado por ${ticket.accesos.usuario.nombre})`,
+                ultimo
+                    ? `Este ticket ya ingresó a las ${hora(ultimo.fechaHora)} (registrado por ${ultimo.usuario.nombre})`
+                    : 'Este ticket ya ingresó',
             );
         }
         if (ticket.estado === 'Anulado') {
@@ -157,34 +166,28 @@ export class AccesosService {
             throw new ConflictException('Este ticket no figura como vendido: no se puede registrar el ingreso de esta forma');
         }
 
-        try {
-            const acceso = await this.prisma.$transaction(async (tx) => {
-                /*
-                    Marcar el ticket como Usado es el candado: la condición sobre el estado hace
-                    que, si dos escáneres leen el mismo QR a la vez, solo uno lo consiga.
-                */
-                const marcado = await tx.ticketEvento.updateMany({
-                    where: { id: ticket.id, estado: { in: estadosValidos } },
-                    data: { estado: 'Usado' },
-                });
-                if (marcado.count === 0) {
-                    throw new ConflictException('Este ticket ya no es válido para ingresar');
-                }
-                return tx.acceso.create({ data: { idTicket: ticket.id, idUsuario } });
+        const acceso = await this.prisma.$transaction(async (tx) => {
+            /*
+                Marcar el ticket como Usado es el candado: la condición sobre el estado hace
+                que, si dos escáneres leen el mismo QR a la vez, solo uno lo consiga (el
+                otro ya lo encuentra Usado).
+            */
+            const marcado = await tx.ticketEvento.updateMany({
+                where: { id: ticket.id, estado: { in: estadosValidos } },
+                data: { estado: 'Usado' },
             });
-
-            return {
-                acceso,
-                ticket: { id: ticket.id, numero: ticket.numero, entrada: ticket.entrada.descripcion },
-                // Para que la pantalla lo muestre en amarillo: entra igual, pero la venta no quedó registrada
-                advertencia: ticket.estado === 'Impreso' ? 'Ticket sin venta registrada' : null,
-            };
-        } catch (err) {
-            // Red de seguridad: Acceso.idTicket es único, así que un doble ingreso nunca se guarda
-            if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-                throw new ConflictException('Este ticket ya ingresó');
+            if (marcado.count === 0) {
+                throw new ConflictException('Este ticket ya no es válido para ingresar');
             }
-            throw err;
-        }
+            // Se guarda cómo estaba: si la jornada se suspende y se reprograma, vuelve a ese estado
+            return tx.acceso.create({ data: { idTicket: ticket.id, idUsuario, estadoAnterior: ticket.estado } });
+        });
+
+        return {
+            acceso,
+            ticket: { id: ticket.id, numero: ticket.numero, entrada: ticket.entrada.descripcion },
+            // Para que la pantalla lo muestre en amarillo: entra igual, pero la venta no quedó registrada
+            advertencia: ticket.estado === 'Impreso' ? 'Ticket sin venta registrada' : null,
+        };
     }
 }

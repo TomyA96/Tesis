@@ -1,6 +1,8 @@
 import { EstadoUsuario } from '@prisma/client';
-import { ArrayUnique, IsArray, IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { ArrayUnique, IsArray, IsEnum, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import { Transform } from 'class-transformer';
+import { EsId } from '../../utils/validaciones';
+import { limpiarTexto } from '../../utils/texto';
 
 /*
     El nombre de usuario se guarda sin espacios en los extremos y siempre en
@@ -11,17 +13,16 @@ import { Transform } from 'class-transformer';
 export const normalizarUsuario = ({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim().toLowerCase() : value;
 
-const limpiarTexto = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
-// Letras, números, punto, guion y guion bajo; sin espacios
-export const FORMATO_USUARIO = /^[a-z0-9._-]{3,30}$/;
+// Letras (sin ñ ni tildes), números, punto, guion y guion bajo, con al menos una letra o número: "juan.perez" sí, "..." no
+export const FORMATO_USUARIO = /^(?=.*[a-z0-9])[a-z0-9._-]{3,30}$/;
 
 
 export class CreateUsuarioDto {
     @Transform(normalizarUsuario)
     @IsString({ message: 'El usuario tiene que ser texto' })
     @Matches(FORMATO_USUARIO, {
-        message: 'El usuario debe tener entre 3 y 30 caracteres: letras, números, punto, guion o guion bajo, sin espacios',
+        message: 'El usuario debe tener entre 3 y 30 caracteres: letras, números, punto, guion o guion bajo, con al menos una letra o número (sin espacios, ñ ni tildes)',
     })
     usuario!: string
 
@@ -43,6 +44,6 @@ export class CreateUsuarioDto {
     @IsOptional()
     @IsArray({ message: 'Los perfiles tienen que venir en una lista' })
     @ArrayUnique({ message: 'No se puede repetir un perfil' })
-    @IsInt({ each: true, message: 'Cada perfil tiene que indicarse con su id (un número)' })   // each: true valida cada elemento del array
+    @EsId({ each: true, message: 'Cada perfil tiene que indicarse con su id (un número)' })   // each: true valida cada elemento del array
     idPerfiles?: number[]
 }

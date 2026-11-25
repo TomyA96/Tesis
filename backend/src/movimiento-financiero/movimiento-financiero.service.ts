@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { TipoMovimiento } from '@prisma/client';
+import { MovimientoFinanciero, Prisma, TipoMovimiento } from '@prisma/client';
+import { dia, describirCambios, detalleEdicion, plata, registrarAuditoria } from '../auditorias/registrar';
+import type { CodigoAccion } from '../auditorias/acciones';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateIngresoDto } from './dtos/create.ingreso.dto';
 import { CreateGastoDto } from './dtos/create.gasto.dto';
@@ -75,7 +77,11 @@ export class MovimientoFinancieroService {
         await this.validarRubro(data.idRubro, 'Ingreso');
         await this.validarFuente(data.idFuente, data.idRubro);
 
-        return this.prisma.movimientoFinanciero.create({ data: {...data, tipoMovimiento: 'Ingreso'}});
+        return this.prisma.$transaction(async (tx) => {
+            const ingreso = await tx.movimientoFinanciero.create({ data: { ...data, tipoMovimiento: 'Ingreso' } });
+            await this.auditar(tx, 'ingresos.crear', ingreso, `Registró ${await this.resumen(tx, ingreso)}`);
+            return ingreso;
+        });
     }
 
     async createGasto(data: CreateGastoDto) {
@@ -84,7 +90,11 @@ export class MovimientoFinancieroService {
         await this.validarRubro(data.idRubro, 'Gasto');
         await this.validarProveedor(data.idProveedor, data.idRubro);
 
-        return this.prisma.movimientoFinanciero.create({ data: { ...data, tipoMovimiento: 'Gasto' } });
+        return this.prisma.$transaction(async (tx) => {
+            const gasto = await tx.movimientoFinanciero.create({ data: { ...data, tipoMovimiento: 'Gasto' } });
+            await this.auditar(tx, 'gastos.crear', gasto, `Registró ${await this.resumen(tx, gasto)}`);
+            return gasto;
+        });
     }
 
     /*
@@ -113,7 +123,11 @@ export class MovimientoFinancieroService {
             await this.validarFuente(idFuenteFinal, idRubroFinal);
         }
 
-        return this.prisma.movimientoFinanciero.update({ where: { id }, data });
+        return this.prisma.$transaction(async (tx) => {
+            const actualizado = await tx.movimientoFinanciero.update({ where: { id }, data });
+            await this.auditarEdicion(tx, 'ingresos.editar', actual, actualizado);
+            return actualizado;
+        });
     }
 
     async updateGasto(id: number, data: UpdateGastoDto) {
@@ -135,17 +149,68 @@ export class MovimientoFinancieroService {
             await this.validarProveedor(idProveedorFinal, idRubroFinal);
         }
 
-        return this.prisma.movimientoFinanciero.update({ where: { id }, data });
+        return this.prisma.$transaction(async (tx) => {
+            const actualizado = await tx.movimientoFinanciero.update({ where: { id }, data });
+            await this.auditarEdicion(tx, 'gastos.editar', actual, actualizado);
+            return actualizado;
+        });
     }
 
     async deleteIngreso(id: number) {
-        await this.buscarMovimiento(id, 'Ingreso');
-        return this.prisma.movimientoFinanciero.delete({ where: { id } });
+        const ingreso = await this.buscarMovimiento(id, 'Ingreso');
+        return this.prisma.$transaction(async (tx) => {
+            const resumen = await this.resumen(tx, ingreso);
+            const eliminado = await tx.movimientoFinanciero.delete({ where: { id } });
+            await this.auditar(tx, 'ingresos.eliminar', ingreso, `Eliminó ${resumen}`);
+            return eliminado;
+        });
     }
 
     async deleteGasto(id: number) {
-        await this.buscarMovimiento(id, 'Gasto');
-        return this.prisma.movimientoFinanciero.delete({ where: { id } });
+        const gasto = await this.buscarMovimiento(id, 'Gasto');
+        return this.prisma.$transaction(async (tx) => {
+            const resumen = await this.resumen(tx, gasto);
+            const eliminado = await tx.movimientoFinanciero.delete({ where: { id } });
+            await this.auditar(tx, 'gastos.eliminar', gasto, `Eliminó ${resumen}`);
+            return eliminado;
+        });
+    }
+
+    // ── Auditoría ────────────────────────────────────────────────────────────
+
+    // Nombres de lo que referencia un movimiento (los ids no le dicen nada a quien lee la auditoría)
+    private async nombres(tx: Prisma.TransactionClient, m: MovimientoFinanciero) {
+        const [evento, rubro, proveedor, fuente] = await Promise.all([
+            tx.evento.findUnique({ where: { id: m.idEvento }, select: { nombre: true } }),
+            tx.rubro.findUnique({ where: { id: m.idRubro }, select: { nombre: true } }),
+            m.idProveedor ? tx.proveedor.findUnique({ where: { id: m.idProveedor }, select: { nombre: true } }) : null,
+            m.idFuente ? tx.fuenteIngreso.findUnique({ where: { id: m.idFuente }, select: { nombre: true } }) : null,
+        ]);
+        return { evento: evento?.nombre, rubro: rubro?.nombre, proveedor: proveedor?.nombre, fuente: fuente?.nombre };
+    }
+
+    // «el gasto de $1.500 del 18/11/2026 (proveedor "X", rubro "Y") del evento "Z"»
+    private async resumen(tx: Prisma.TransactionClient, m: MovimientoFinanciero) {
+        const n = await this.nombres(tx, m);
+        const quien = m.tipoMovimiento === 'Gasto' ? `proveedor "${n.proveedor}"` : `fuente "${n.fuente}"`;
+        return `el ${m.tipoMovimiento.toLowerCase()} de ${plata(m.monto)} del ${dia(m.fecha)} (${quien}, rubro "${n.rubro}") del evento "${n.evento}"`;
+    }
+
+    private auditar(tx: Prisma.TransactionClient, codigo: CodigoAccion, m: MovimientoFinanciero, descripcion: string) {
+        return registrarAuditoria(tx, { codigo, descripcion, tabla: 'MovimientosFinancieros', idRegistro: m.id });
+    }
+
+    // Qué cambió: monto, fecha, factura, descripción y, por nombre, rubro y proveedor o fuente
+    private async auditarEdicion(tx: Prisma.TransactionClient, codigo: CodigoAccion, antes: MovimientoFinanciero, despues: MovimientoFinanciero) {
+        const cambios = describirCambios(antes, despues, {
+            monto: ['Monto', plata],
+            fecha: ['Fecha', dia],
+            nroFactura: 'Factura',
+            descripcion: 'Descripción',
+        });
+        const [nombresAntes, nombresDespues] = await Promise.all([this.nombres(tx, antes), this.nombres(tx, despues)]);
+        const relaciones = describirCambios(nombresAntes, nombresDespues, { rubro: 'Rubro', proveedor: 'Proveedor', fuente: 'Fuente' });
+        await this.auditar(tx, codigo, despues, detalleEdicion(await this.resumen(tx, antes), [...relaciones, ...cambios]));
     }
 
     // Chequear el tipo evita que, por ejemplo, la ruta de gastos borre un ingreso

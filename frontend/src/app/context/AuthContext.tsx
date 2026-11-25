@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { login as loginRequest, getMe } from '../services/authService';
+import { login as loginRequest, logout as logoutRequest, getMe } from '../services/authService';
 
 interface Usuario {
     id: number;
@@ -35,8 +35,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     setPermisos(data.permissions);
                 })
                 .catch(() => {
-                    
-                    logout();
+                    // Token inválido o vencido: no hay sesión que avisar, solo se limpia
+                    limpiarSesion();
                 });
         }
     }, []);
@@ -52,11 +52,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setPermisos(me.permissions);
     }
 
-    const logout = () => {
+    const limpiarSesion = () => {
         setToken(null);
         setUser(null);
         setPermisos(null);
         localStorage.removeItem('token');
+    }
+
+    // El usuario cierra su sesión: se avisa al servidor (queda en la auditoría) sin esperar la respuesta
+    const logout = () => {
+        logoutRequest().catch(() => {});
+        limpiarSesion();
     }
 
     const puede = (permiso: string) => permisos?.includes(permiso) ?? false;

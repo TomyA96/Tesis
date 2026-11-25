@@ -55,10 +55,35 @@ export const validarPerfilesQueCambian = async (
         const faltan = delPerfil.filter((codigo) => !propios.has(codigo));
         if (faltan.length > 0) {
             const accion = cambios.agregados.includes(perfil.id) ? 'asignar' : 'quitar';
-            const lista = faltan.slice(0, 5).join(', ') + (faltan.length > 5 ? ` y ${faltan.length - 5} más` : '');
             throw new ForbiddenException(
-                `No podés ${accion} el perfil «${perfil.nombre}»: incluye permisos que vos no tenés (${lista})`,
+                `No podés ${accion} el perfil «${perfil.nombre}»: incluye permisos que vos no tenés (${resumir(faltan)})`,
             );
         }
     }
 };
+
+/*
+    Misma regla aplicada a la persona: solo podés editar a alguien si vos
+    tenés todos los permisos que tiene esa persona.
+
+    Sin esto, quien tiene usuarios.editar podía cambiarle la contraseña (o el
+    nombre de usuario) a un administrador, entrar con esa cuenta y quedarse
+    con todos los permisos: una toma de cuenta. Con la regla, un usuario
+    común no puede tocar a un administrador; un administrador puede editar a
+    todos (tiene todos los permisos), y cualquiera puede editarse a sí mismo.
+*/
+export const validarPuedeEditarUsuario = async (db: Db, idUsuarioActual: number, idUsuario: number) => {
+    if (idUsuarioActual === idUsuario) return;
+    const propios = await permisosDelUsuario(db, idUsuarioActual);
+    const delOtro = await permisosDelUsuario(db, idUsuario);
+    const faltan = [...delOtro].filter((codigo) => !propios.has(codigo));
+    if (faltan.length > 0) {
+        throw new ForbiddenException(
+            `No podés editar a este usuario: tiene permisos que vos no tenés (${resumir(faltan)})`,
+        );
+    }
+};
+
+// Hasta 5 códigos y "y N más": un perfil grande no arma un mensaje interminable
+const resumir = (codigos: string[]) =>
+    codigos.slice(0, 5).join(', ') + (codigos.length > 5 ? ` y ${codigos.length - 5} más` : '');

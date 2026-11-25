@@ -22,8 +22,10 @@ const LoginPage = () => {
         try {
             await login(usuario, password);
             navigate("/admin");
-        } catch {
-            setError("Credenciales inválidas. Por favor, inténtalo de nuevo.");
+        } catch (err) {
+            // El mensaje del backend ("Credenciales incorrectas", "Ingresá el usuario"...) o el de sin conexión:
+            // con un texto fijo, un backend caído parecía una contraseña mal puesta
+            setError(err instanceof Error ? err.message : "No se pudo iniciar sesión. Intentá de nuevo.");
         } finally {
             setCargando(false);
         }

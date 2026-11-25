@@ -1,29 +1,39 @@
-import { Type } from 'class-transformer';
-import { IsDate, IsInt, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { Transform } from 'class-transformer';
+import { IsDate, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { EsId, FECHA_INVALIDA, HastaDosDecimales, MAX_MONTO, textoADia } from '../../utils/validaciones';
+import { limpiarTexto } from '../../utils/texto';
 
 export class CreateGastoDto {
-    @IsInt()
+    @EsId()
     idEvento!: number;
 
-    @IsInt()
+    @EsId()
     idRubro!: number;
 
-    @IsInt()
+    @EsId()
     idProveedor!: number;
 
     @IsOptional()
-    @IsString()
+    @Transform(limpiarTexto)
+    @IsString({ message: 'El número de factura tiene que ser texto' })
+    @MaxLength(50, { message: 'El número de factura no puede superar los 50 caracteres' })
     nroFactura?: string;
 
-    @Type(() => Date)
-    @IsDate()
+    // Solo el día "AAAA-MM-DD", y que exista (ver textoADia)
+    @Transform(textoADia)
+    @IsDate({ message: FECHA_INVALIDA })
     fecha!: Date;
 
-    @IsNumber({ maxDecimalPlaces: 2 })
-    @Min(0.01)
+    // Plata: hasta 2 decimales, mismo tope que los precios (más que esto no entra en la base y daba un 500)
+    @IsNumber({}, { message: 'El monto tiene que ser un número' })
+    @HastaDosDecimales({ message: 'El monto puede tener hasta 2 decimales' })
+    @Min(0.01, { message: 'El monto tiene que ser mayor a 0' })
+    @Max(MAX_MONTO, { message: 'El monto no puede superar los $100.000.000' })
     monto!: number;
 
     @IsOptional()
-    @IsString()
+    @Transform(limpiarTexto)
+    @IsString({ message: 'La descripción tiene que ser texto' })
+    @MaxLength(200, { message: 'La descripción no puede superar los 200 caracteres' })
     descripcion?: string;
 }

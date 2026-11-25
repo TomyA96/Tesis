@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'crypto';
+import { jwtSecret } from '../../utils/configuracion';
 
 /*
     Las entradas de una compra (con sus QR) solo las puede ver quien compró.
@@ -11,13 +12,8 @@ import { createHmac, timingSafeEqual } from 'crypto';
     a calcular para comprobarla. Sin el secreto no se puede inventar. No hace
     falta guardarla en la base.
 */
-const secreto = () => {
-    const valor = process.env.JWT_SECRET;
-    if (!valor) {
-        throw new Error('Falta JWT_SECRET para firmar las claves de las compras');
-    }
-    return valor;
-};
+// La misma clave que las sesiones; si faltara, el backend ni siquiera arranca (ver utils/configuracion.ts)
+const secreto = jwtSecret;
 
 export const claveDeOrden = (idOrden: number) =>
     createHmac('sha256', secreto()).update(`orden-compra:${idOrden}`).digest('base64url');

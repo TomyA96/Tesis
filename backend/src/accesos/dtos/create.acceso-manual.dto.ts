@@ -1,4 +1,5 @@
-import { IsInt, IsNotEmpty, IsString } from 'class-validator';
+import { IsNotEmpty, IsString } from 'class-validator';
+import { EsId } from '../../utils/validaciones';
 
 /*
     Ingreso manual, para supervisores, cuando el QR del ticket no se puede leer:
@@ -10,7 +11,7 @@ import { IsInt, IsNotEmpty, IsString } from 'class-validator';
     manda el id del elegido.
 */
 export class CreateAccesoManualDto {
-    @IsInt()
+    @EsId()
     idEntrada!: number;
 
     @IsString()

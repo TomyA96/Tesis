@@ -18,6 +18,7 @@ import {
 import type { EstadoEvento } from "../../../services/eventosService";
 import { accionesDeEntradas, type AccionEntrada } from "../utils/accionesParaEntradas";
 import { RUTAS } from "../../../constantes/Rutas";
+import { useAuth } from "../../../context/AuthContext";
 import LinkBtn from "../../../ui/componentes/LinkBtn";
 import { formatPrecio } from "../../../utils/formatoPrecio";
 
@@ -58,6 +59,7 @@ const ListaEntradas = ({ entradas: todas, idEvento, idJornada, estadoEvento, cap
     // Error de una acción directa (sin confirmación): se muestra arriba de la lista
     const [error, setError] = useState("");
     const navigate = useNavigate();
+    const { puede } = useAuth();
 
     const ejecutar = async (accion: () => Promise<unknown>) => {
         setError("");
@@ -135,8 +137,8 @@ const ListaEntradas = ({ entradas: todas, idEvento, idJornada, estadoEvento, cap
                                     + Crear Entrada
                                 </Btn>
                             )}
-                            {estadoEvento !== "Borrador" &&
-                                <LinkBtn to={RUTAS.eventos.ventas(Number(idEvento))} variant="outline" size="sm" className="min-w-[110px]">Ver Ventas</LinkBtn>
+                            {estadoEvento !== "Borrador" && puede("ventas.ver") &&
+                                <LinkBtn to={RUTAS.eventos.ventas(idEvento, idJornada)} variant="outline" size="sm" className="min-w-[110px]">Ver Ventas</LinkBtn>
                             }
                         </div>
                     }

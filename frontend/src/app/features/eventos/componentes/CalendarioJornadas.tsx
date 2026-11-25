@@ -36,9 +36,19 @@ const CalendarioJornadas = ({ seleccionados, diasCargados, onChange }: Calendari
                 cargado:
                     "relative after:absolute after:bottom-1 after:left-1/2 after:h-1 after:w-1 after:-translate-x-1/2 after:rounded-full after:bg-amber-500",
             }}
-            // TODO: ajustar colores y tamaño con Tailwind (prop classNames) o con las variables CSS de la librería
+            // Colores y tamaño con las variables CSS de la librería: el azul de los botones del sistema y días un poco más chicos
+            style={ESTILO_CALENDARIO}
         />
     );
 };
+
+const ESTILO_CALENDARIO = {
+    "--rdp-accent-color": "#2563eb", // blue-600, el de los botones
+    "--rdp-accent-background-color": "#eff6ff", // blue-50
+    "--rdp-day-height": "38px",
+    "--rdp-day-width": "38px",
+    "--rdp-day_button-height": "36px",
+    "--rdp-day_button-width": "36px",
+} as React.CSSProperties;
 
 export default CalendarioJornadas;

@@ -3,6 +3,7 @@ import KpiBox from "../componentes/KpiBox";
 import BarraComposicion from "../componentes/BarraComposicion";
 import BarrasApiladas from "../componentes/BarrasApiladas";
 import BarrasOcupacion from "../componentes/BarrasOcupacion";
+import { estaEnVivo, textoSituacionJornada } from "../../../services/informesService";
 import { nombreDeJornada, useInformeEvento } from "../informeEvento";
 import { formatPesosEnteros } from "../../../utils/formatoPrecio";
 
@@ -22,6 +23,9 @@ const InformeGeneralEventoPage = () => {
     const asistentes = realizadas.reduce((suma, j) => suma + j.entradas.asistentes, 0);
     const capacidad = realizadas.reduce((suma, j) => suma + j.capacidad, 0);
     const ocupacion = capacidad === 0 ? null : (asistentes / capacidad) * 100;
+    // Lo que está pasando ahora: se muestra aparte, no entra en los totales
+    const enCurso = jornadas.filter((j) => estaEnVivo(j.situacion));
+    const ingresosEnCurso = enCurso.reduce((suma, j) => suma + j.entradas.asistentes, 0);
 
     /*
         De los que compraron entrada para una jornada que ya pasó, cuántos
@@ -80,6 +84,11 @@ const InformeGeneralEventoPage = () => {
                     titulo="Asistencia"
                     valor={asistentes.toLocaleString("es-AR")}
                     badge={ocupacion === null ? undefined : `Ocupación ${formatoPorcentaje(ocupacion)}`}
+                    descripcion={
+                        enCurso.length === 0
+                            ? undefined
+                            : `${textoSituacionJornada[enCurso[0].situacion]}: ${ingresosEnCurso.toLocaleString("es-AR")} ingresos hasta ahora (se suman al terminar)`
+                    }
                 />
             </section>
 
@@ -94,15 +103,20 @@ const InformeGeneralEventoPage = () => {
                 </div>
             </ChartCard>
 
-            {/* Con una sola jornada no hay nada que comparar */}
-            {jornadas.length > 1 && (
+            {/* Con una sola jornada no hay nada que comparar, salvo que esté en curso y se quiera seguir */}
+            {(jornadas.length > 1 || enCurso.length > 0) && (
                 <section className="grid gap-6 xl:grid-cols-2">
                     <ChartCard titulo="Ocupación por jornada">
                         <BarrasOcupacion
                             data={jornadas.map((j) => ({
                                 clave: j.id,
                                 label: nombreDeJornada(j),
-                                porcentaje: j.realizada && j.capacidad > 0 ? (j.entradas.asistentes / j.capacidad) * 100 : null,
+                                porcentaje:
+                                    (j.realizada || estaEnVivo(j.situacion)) && j.capacidad > 0
+                                        ? (j.entradas.asistentes / j.capacidad) * 100
+                                        : null,
+                                marcaEnVivo: estaEnVivo(j.situacion) ? textoSituacionJornada[j.situacion] : undefined,
+                                sinDatos: textoSituacionJornada[j.situacion],
                                 detalle: `${j.entradas.asistentes} / ${j.capacidad}`,
                             }))}
                         />

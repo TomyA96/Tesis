@@ -4,8 +4,9 @@ import {  Prisma } from '@prisma/client';
 import { CreateUsuarioDto } from './dtos/create.usuario.dto';
 import { UpdateUsuarioDto } from './dtos/update.usuario.dto';
 import * as bcrypt from 'bcrypt'
-import { administradorActivo, exigirOtroAdministrador } from './utils/administradores';
-import { permisosDelUsuario, validarPerfilesQueCambian } from './utils/delegacion';
+import { administradorActivo, bloquearAdministradores, exigirAdministradorParaBorrar, exigirOtroAdministrador } from './utils/administradores';
+import { permisosDelUsuario, validarPerfilesQueCambian, validarPuedeEditarUsuario } from './utils/delegacion';
+import { cambioDeLista, describirCambios, detalleEdicion, registrarAuditoria, simple } from '../auditorias/registrar';
 
 
 
@@ -19,7 +20,7 @@ export class UsuariosService {
             omit: { password: true},
             include: { perfiles: { select: { 
                 idPerfil: true, 
-                perfil: { select: { nombre: true } }
+                perfil: { select: { nombre: true, esAdministrador: true } }
              } } },
         });
     }
@@ -63,13 +64,24 @@ export class UsuariosService {
         const hashPassword = await bcrypt.hash(password, 10)
 
         try {
-            return await this.prisma.usuario.create({ 
-                data: {
-                    ...resto,
-                    password: hashPassword,
-                    perfiles: idPerfiles?.length  ? { create: idPerfiles.map((id) => ({ idPerfil: id })) } : undefined
-                }
-             });
+            return await this.prisma.$transaction(async (tx) => {
+                const usuario = await tx.usuario.create({
+                    data: {
+                        ...resto,
+                        password: hashPassword,
+                        perfiles: idPerfiles?.length  ? { create: idPerfiles.map((id) => ({ idPerfil: id })) } : undefined
+                    }
+                });
+                const perfiles = await this.nombresDePerfiles(tx, idPerfiles ?? []);
+                await registrarAuditoria(tx, {
+                    codigo: 'usuarios.crear',
+                    descripcion: `Creó el usuario ${usuario.usuario} (${usuario.nombre})` +
+                        (perfiles.length ? ` con los perfiles ${perfiles.map((p) => `"${p}"`).join(', ')}` : ' sin perfiles'),
+                    tabla: 'Usuarios',
+                    idRegistro: usuario.id,
+                });
+                return usuario;
+            });
         } catch (error) {
             this.handlePrismaError(error);
         }
@@ -78,52 +90,77 @@ export class UsuariosService {
     // idUsuarioActual: quien edita. Solo puede agregar o quitar perfiles cuyos permisos ya tiene
     async updateUser(id: number, data: UpdateUsuarioDto, idUsuarioActual: number) {
         const { idPerfiles, password, ...resto } = data
-
-        /*
-            Si el cambio le saca al usuario la condición de administrador
-            activo (lo bloquea, lo desactiva o le quita el perfil), tiene que
-            quedar otro administrador.
-        */
-        const actual = await this.prisma.usuario.findUnique({ where: { id }, include: { perfiles: { include: { perfil: true } } } });
-        // Un usuario eliminado ya no existe para el sistema: no se edita
-        if (!actual || actual.eliminado) {
-            throw new NotFoundException('Usuario no encontrado');
-        }
-        if (data.usuario) {
-            await this.validarNombreDeUsuarioLibre(data.usuario, id);
-        }
-        // Solo se revisan los perfiles que cambian: los que ya tenía y siguen no se juzgan de nuevo
-        if (idPerfiles !== undefined) {
-            const anteriores = actual.perfiles.map((up) => up.idPerfil);
-            await validarPerfilesQueCambian(this.prisma, idUsuarioActual, {
-                agregados: idPerfiles.filter((idPerfil) => !anteriores.includes(idPerfil)),
-                quitados: anteriores.filter((idPerfil) => !idPerfiles.includes(idPerfil)),
-            });
-        }
-        const eraAdministrador = await this.prisma.usuario.count({ where: { ...administradorActivo(), id } }) > 0;
-        if (eraAdministrador) {
-            const idsAdministrador = (await this.prisma.perfil.findMany({ where: { esAdministrador: true }, select: { id: true } })).map((p) => p.id);
-            const perfilesFinales = idPerfiles ?? actual.perfiles.map((up) => up.idPerfil);
-            const sigueAdministrador = (data.estado ?? actual.estado) === 'Activo' && perfilesFinales.some((idPerfil) => idsAdministrador.includes(idPerfil));
-            if (!sigueAdministrador) {
-                await exigirOtroAdministrador(this.prisma, id);
-            }
-        }
+        // El hash tarda: se calcula antes de la transacción, para no tener el candado tomado mientras tanto
+        const hashPassword = password ? await bcrypt.hash(password, 10) : undefined;
 
         try {
-            return await this.prisma.usuario.update({
-                where: { id },
-                data: {
-                    ...resto,
-                    password: password ? await bcrypt.hash(password, 10) : undefined,
-                    perfiles: idPerfiles === undefined
-                        ? undefined
-                        : {
-                            deleteMany: {},   // borra todas las filas de este usuario
-                            create: idPerfiles.map((idPerfil) => ({ idPerfil })),
-                        },
-                },
-            })
+            return await this.prisma.$transaction(async (tx) => {
+                // Primero el candado: el control del último administrador y el guardado van juntos (ver administradores.ts)
+                await bloquearAdministradores(tx);
+
+                const actual = await tx.usuario.findUnique({ where: { id }, include: { perfiles: { include: { perfil: true } } } });
+                // Un usuario eliminado ya no existe para el sistema: no se edita
+                if (!actual || actual.eliminado) {
+                    throw new NotFoundException('Usuario no encontrado');
+                }
+                // Solo se edita a alguien que no tenga más permisos que uno (ver delegacion.ts)
+                await validarPuedeEditarUsuario(tx, idUsuarioActual, id);
+                if (data.usuario) {
+                    await this.validarNombreDeUsuarioLibre(data.usuario, id);
+                }
+                // Solo se revisan los perfiles que cambian: los que ya tenía y siguen no se juzgan de nuevo
+                if (idPerfiles !== undefined) {
+                    const anteriores = actual.perfiles.map((up) => up.idPerfil);
+                    await validarPerfilesQueCambian(tx, idUsuarioActual, {
+                        agregados: idPerfiles.filter((idPerfil) => !anteriores.includes(idPerfil)),
+                        quitados: anteriores.filter((idPerfil) => !idPerfiles.includes(idPerfil)),
+                    });
+                }
+                /*
+                    Si el cambio le saca al usuario la condición de administrador
+                    activo (lo bloquea, lo desactiva o le quita el perfil), tiene que
+                    quedar otro administrador.
+                */
+                const eraAdministrador = (await tx.usuario.count({ where: { ...administradorActivo(), id } })) > 0;
+                if (eraAdministrador) {
+                    const idsAdministrador = (await tx.perfil.findMany({ where: { esAdministrador: true }, select: { id: true } })).map((p) => p.id);
+                    const perfilesFinales = idPerfiles ?? actual.perfiles.map((up) => up.idPerfil);
+                    const sigueAdministrador =
+                        (data.estado ?? actual.estado) === 'Activo' && perfilesFinales.some((idPerfil) => idsAdministrador.includes(idPerfil));
+                    if (!sigueAdministrador) {
+                        await exigirOtroAdministrador(tx, id);
+                    }
+                }
+
+                const actualizado = await tx.usuario.update({
+                    where: { id },
+                    data: {
+                        ...resto,
+                        password: hashPassword,
+                        perfiles: idPerfiles === undefined
+                            ? undefined
+                            : {
+                                deleteMany: {},   // borra todas las filas de este usuario
+                                create: idPerfiles.map((idPerfil) => ({ idPerfil })),
+                            },
+                    },
+                });
+
+                // Qué cambió. La contraseña nunca se escribe en la auditoría: solo que se cambió
+                const cambios = describirCambios(actual, resto, { usuario: 'Usuario', nombre: 'Nombre', estado: ['Estado', simple] });
+                if (password) cambios.push('cambió la contraseña');
+                if (idPerfiles !== undefined) {
+                    const cambio = cambioDeLista('Perfiles', actual.perfiles.map((up) => up.perfil.nombre), await this.nombresDePerfiles(tx, idPerfiles));
+                    if (cambio) cambios.push(cambio);
+                }
+                await registrarAuditoria(tx, {
+                    codigo: 'usuarios.editar',
+                    descripcion: detalleEdicion(`el usuario ${actual.usuario}`, cambios),
+                    tabla: 'Usuarios',
+                    idRegistro: id,
+                });
+                return actualizado;
+            });
         } catch (error) {
             this.handlePrismaError(error);
         }
@@ -144,30 +181,41 @@ export class UsuariosService {
         throw error;
     }
 
-    updateLastLogin(id: number){
-        return this.prisma.usuario.update({
-            where:{id},
-            data: {ultimoAcceso: new Date()}
-        })
-    }
-
     // Nadie se borra a sí mismo, y no se puede borrar al último administrador activo
     async remove(id: number, idUsuarioActual: number) {
         if (id === idUsuarioActual) {
             throw new ConflictException('No podés eliminar tu propio usuario');
         }
-        const usuario = await this.prisma.usuario.findUnique({ where: { id } });
-        // Ya eliminado cuenta como inexistente: no se "borra" dos veces
-        if (!usuario || usuario.eliminado) {
-            throw new NotFoundException('Usuario no encontrado');
-        }
-        const esAdministrador = await this.prisma.usuario.count({ where: { ...administradorActivo(), id } });
-        if (esAdministrador > 0) {
-            await exigirOtroAdministrador(this.prisma, id);
-        }
-        return this.prisma.usuario.update({
-            where: { id },
-            data: { eliminado: true }
-        })
+        return this.prisma.$transaction(async (tx) => {
+            // Dos borrados de administradores al mismo tiempo: el segundo espera y cuenta después (ver administradores.ts)
+            await bloquearAdministradores(tx);
+
+            const usuario = await tx.usuario.findUnique({ where: { id } });
+            // Ya eliminado cuenta como inexistente: no se "borra" dos veces
+            if (!usuario || usuario.eliminado) {
+                throw new NotFoundException('Usuario no encontrado');
+            }
+            await exigirAdministradorParaBorrar(tx, idUsuarioActual, id);
+            const esAdministrador = await tx.usuario.count({ where: { ...administradorActivo(), id } });
+            if (esAdministrador > 0) {
+                await exigirOtroAdministrador(tx, id);
+            }
+            const eliminado = await tx.usuario.update({
+                where: { id },
+                data: { eliminado: true },
+            });
+            await registrarAuditoria(tx, {
+                codigo: 'usuarios.eliminar',
+                descripcion: `Eliminó el usuario ${usuario.usuario} (${usuario.nombre})`,
+                tabla: 'Usuarios',
+                idRegistro: id,
+            });
+            return eliminado;
+        });
+    }
+
+    private async nombresDePerfiles(db: Prisma.TransactionClient, ids: number[]) {
+        if (ids.length === 0) return [];
+        return (await db.perfil.findMany({ where: { id: { in: ids } }, select: { nombre: true } })).map((p) => p.nombre);
     }
 }

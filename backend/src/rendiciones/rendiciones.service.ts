@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { registrarAuditoria } from '../auditorias/registrar';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateRendicionDto } from './dtos/create.rendicion.dto';
@@ -221,6 +222,14 @@ export class RendicionesService {
             if (actualizados !== idsVendidos.size + idsDevueltos.size) {
                 throw new ConflictException('Algunos tickets cambiaron mientras tanto. Recargá la pantalla y probá de nuevo');
             }
+            await registrarAuditoria(tx, {
+                codigo: 'rendiciones.registrar',
+                descripcion: `Registró la rendición de "${puntoVenta.nombre}" en el evento "${evento.nombre}": ` +
+                    `${idsVendidos.size} vendido(s) por ${pesos(montoVendido)}, ${idsDevueltos.size} devuelto(s), ` +
+                    `comisión ${pesos(montoComision)}, recibió ${pesos(montoRecibido)}, queda debiendo ${pesos(aCobrar.sub(montoRecibido))}`,
+                tabla: 'Rendiciones',
+                idRegistro: rendicion.id,
+            });
             return rendicion;
         });
     }

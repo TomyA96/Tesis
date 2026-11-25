@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { EstadoTicket, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { liberarReservasVencidas } from '../entradas/utils/tickets';
+import { describirLote, registrarAuditoria } from '../auditorias/registrar';
 import { EntregasService } from '../entregas/entregas.service';
 
 type Tx = Prisma.TransactionClient;
@@ -196,6 +197,25 @@ export class TicketEventoService {
                 data: { estado: 'Anulado' },
             });
             this.verificarCantidad(count, tickets.length);
+
+            // Un registro por lote, con los números anulados
+            const anulados = await tx.ticketEvento.findMany({
+                where: { id: { in: tickets.map((t) => t.id) } },
+                select: { numero: true, idEntrada: true, entrada: { select: { descripcion: true, esFisica: true, idJornada: true } } },
+                orderBy: { numero: 'asc' },
+            });
+            for (const idEntrada of new Set(anulados.map((t) => t.idEntrada))) {
+                const delLote = anulados.filter((t) => t.idEntrada === idEntrada);
+                // El número es texto: se ordena como número ("2" antes que "10")
+                const numeros = delLote.map((t) => t.numero).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+                await registrarAuditoria(tx, {
+                    codigo: 'tickets.anular',
+                    descripcion: `Anuló ${numeros.length} ticket(s) de ${await describirLote(tx, delLote[0].entrada)}: ` +
+                        numeros.slice(0, 30).join(', ') + (numeros.length > 30 ? ` y ${numeros.length - 30} más` : ''),
+                    tabla: 'Entradas',
+                    idRegistro: idEntrada,
+                });
+            }
             return { actualizados: count };
         });
     }

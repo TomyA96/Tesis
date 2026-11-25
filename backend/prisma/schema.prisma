@@ -15,17 +15,24 @@ enum EstadoUsuario {
   Bloqueado
 }
 
+// Sobre qué tabla es un registro de auditoría (los cambios de permisos de un perfil
+// o de rubros de un proveedor se registran sobre el perfil o el proveedor)
 enum TablaSistema {
   Usuarios
   Perfiles
-  PerfilesPermisos
   Eventos
-  Entradas
-  Proveedores
-  Productos
+  Jornadas
+  Entradas // los lotes
+  Tickets
+  OrdenesCompra
   Reembolsos
+  Rendiciones
+  MovimientosFinancieros
+  Productos
   Rubros
-  RubrosProveedores
+  Proveedores
+  FuentesIngreso
+  PuntosVenta
 }
 
 enum CanalVenta {
@@ -203,17 +210,33 @@ model PermisoPerfil {
   @@map("permisos_perfiles")
 }
 
+// Registro de lo que se hizo en el sistema. Lo escribe solo el backend y no se edita ni se borra.
+// Los códigos de acción y sus nombres legibles están en src/auditorias/acciones.ts
 model Auditoria {
-  id          Int          @id @default(autoincrement())
-  idUsuario   Int
-  codigo      String
-  descripcion String?
-  fecha       DateTime     @default(now())
-  idRegistro  Int
-  tabla       TablaSistema
+  id               Int           @id @default(autoincrement())
+  fecha            DateTime      @default(now())
+  // Quién: vacío solo en un login fallido con un usuario que no existe
+  idUsuario        Int?
+  // En un login (exitoso o no): el nombre de usuario que se escribió
+  usuarioIngresado String?
+  // Qué: "usuarios.editar", "sesion.ingreso", "acceso.denegado"...
+  codigo           String
+  exito            Boolean       @default(true)
+  // Detalle legible: "Cambió el precio de $1.500 a $2.000", "Contraseña incorrecta"
+  descripcion      String
+  // Sobre qué registro (vacío en logins fallidos y accesos denegados)
+  tabla            TablaSistema?
+  idRegistro       Int?
+  // Desde dónde se hizo
+  ip               String?
 
-  usuario Usuario @relation(fields: [idUsuario], references: [id])
+  // Restrict: un usuario con registros de auditoría no se puede borrar de la base (igual el borrado es lógico)
+  usuario Usuario? @relation(fields: [idUsuario], references: [id], onDelete: Restrict)
 
+  @@index([fecha])
+  @@index([idUsuario, fecha])
+  @@index([tabla, idRegistro])
+  @@index([usuarioIngresado, fecha])
   @@map("auditorias")
 }
 
@@ -306,6 +329,9 @@ model OrdenCompra {
   // la encuentra) y el link de pago, por si el cliente vuelve a abrirlo antes de que venza.
   idOrdenMercadoPago String?     @unique
   urlPago            String?
+  // Cuándo salió el último mail con las entradas (al aprobarse o al reenviarlas
+  // desde el panel). Null = nunca se pudo enviar: hay que reenviarlas.
+  emailEnviadoEn     DateTime?
 
   tickets  TicketEvento[]
   detalles DetalleOrdenCompra[]
@@ -353,7 +379,8 @@ model TicketEvento {
   entrada     Entrada      @relation(fields: [idEntrada], references: [id])
   orden       OrdenCompra? @relation(fields: [idOrden], references: [id])
   reembolso   Reembolso?
-  accesos     Acceso?
+  // Uno por cada vez que entró: si la jornada se suspendió y se reprogramó, puede volver a entrar
+  accesos     Acceso[]
   puntoVenta  PuntoVenta?  @relation(fields: [idPuntoVenta], references: [id])
   vendedor    Usuario?     @relation(fields: [idVendedor], references: [id])
   rendicion   Rendicion?   @relation(fields: [idRendicion], references: [id])
@@ -399,8 +426,9 @@ model Reembolso {
 }
 
 enum OrigenReembolso {
-  Cancelacion
-  Presencial
+  Cancelacion // generada sola al cancelar la jornada (compras online)
+  Presencial // la cargó un encargado cuando la persona se presentó
+  Online // la pidió el comprador desde el link del mail de aviso
 }
 
 enum MedioDevolucion {
@@ -477,15 +505,24 @@ model Rendicion {
   @@map("rendiciones")
 }
 
+/*
+  Cada ingreso de un ticket. Normalmente uno solo; si la jornada se suspende
+  después de empezar y se reprograma, los que ya habían entrado vuelven a
+  entrar en la fecha nueva y queda un segundo registro (la historia no se borra).
+*/
 model Acceso {
-  id        Int      @id @default(autoincrement())
-  idTicket  Int      @unique
-  idUsuario Int
-  fechaHora DateTime @default(now())
+  id             Int           @id @default(autoincrement())
+  idTicket       Int
+  idUsuario      Int
+  fechaHora      DateTime      @default(now())
+  // Cómo estaba el ticket antes de entrar (Vendido, Asignado, Impreso): a eso vuelve si la jornada se reprograma.
+  // Vacío en los ingresos registrados antes de que existiera este campo
+  estadoAnterior EstadoTicket?
 
   usuario Usuario      @relation(fields: [idUsuario], references: [id])
   ticket  TicketEvento @relation(fields: [idTicket], references: [id])
 
+  @@index([idTicket])
   @@map("accesos")
 }
 

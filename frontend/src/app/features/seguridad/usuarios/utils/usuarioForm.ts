@@ -5,14 +5,14 @@
 */
 export const normalizarUsuario = (usuario: string) => usuario.trim().toLowerCase();
 
-// Letras, números, punto, guion y guion bajo; sin espacios
-const FORMATO_USUARIO = /^[a-z0-9._-]{3,30}$/;
+// Letras (sin ñ ni tildes), números, punto, guion y guion bajo, con al menos una letra o número: "juan.perez" sí, "..." no
+const FORMATO_USUARIO = /^(?=.*[a-z0-9])[a-z0-9._-]{3,30}$/;
 
 // El problema del nombre de usuario (ya normalizado), o null si está bien
 export const validarUsuario = (usuario: string): string | null =>
     FORMATO_USUARIO.test(usuario)
         ? null
-        : "El usuario debe tener entre 3 y 30 caracteres: letras, números, punto, guion o guion bajo, sin espacios";
+        : "El usuario debe tener entre 3 y 30 caracteres: letras, números, punto, guion o guion bajo, con al menos una letra o número (sin espacios, ñ ni tildes)";
 
 export const validarNombreCompleto = (nombre: string): string | null => {
     const limpio = nombre.trim();

@@ -1,6 +1,7 @@
 import { Transform } from 'class-transformer';
-import { ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { ArrayMaxSize, ArrayNotEmpty, ArrayUnique, IsArray, IsEnum, IsNotEmpty, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
 import { MedioDevolucion } from '@prisma/client';
+import { EsId } from '../../utils/validaciones';
 
 const limpiar = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
@@ -11,7 +12,7 @@ const limpiar = ({ value }: { value: unknown }) => (typeof value === 'string' ? 
     - el número de orden o el DNI del comprador online.
 */
 export class BuscarTicketsDto {
-    @IsInt()
+    @EsId()
     idEvento!: number;
 
     @IsOptional()
@@ -21,7 +22,7 @@ export class BuscarTicketsDto {
     codigoQR?: string;
 
     @IsOptional()
-    @IsInt()
+    @EsId()
     idEntrada?: number;
 
     @IsOptional()
@@ -31,7 +32,7 @@ export class BuscarTicketsDto {
     numero?: string;
 
     @IsOptional()
-    @IsInt()
+    @EsId()
     idOrden?: number;
 
     @IsOptional()
@@ -42,14 +43,14 @@ export class BuscarTicketsDto {
 
 // Cargar la solicitud de los tickets que presentó la persona (o que pidió por otro medio)
 export class RegistrarReembolsoDto {
-    @IsInt()
+    @EsId()
     idEvento!: number;
 
     @IsArray()
     @ArrayNotEmpty({ message: 'Elegí al menos un ticket' })
     @ArrayUnique()
     @ArrayMaxSize(50)
-    @IsInt({ each: true })
+    @EsId({ each: true })
     idsTickets!: number[];
 
     @Transform(limpiar)
@@ -61,13 +62,13 @@ export class RegistrarReembolsoDto {
 
 // Aprobar una o varias solicitudes de una vez (por ejemplo, todas las de una cancelación)
 export class AprobarReembolsosDto {
-    @IsInt()
+    @EsId()
     idEvento!: number;
 
     @IsArray()
     @ArrayNotEmpty({ message: 'Elegí al menos una solicitud' })
     @ArrayUnique()
-    @IsInt({ each: true })
+    @EsId({ each: true })
     ids!: number[];
 
     @IsEnum(MedioDevolucion, { message: 'Elegí cómo se devuelve la plata: Mercado Pago, efectivo o transferencia' })
@@ -80,4 +81,28 @@ export class RechazarReembolsoDto {
     @IsNotEmpty({ message: 'Explicá por qué se rechaza' })
     @MaxLength(300)
     comentario!: string;
+}
+
+/*
+    El comprador pide la devolución desde el link del mail de aviso (sin
+    iniciar sesión). La clave del link prueba que es su compra.
+*/
+export class SolicitarDevolucionDto {
+    @IsString()
+    @IsNotEmpty({ message: 'Falta la clave de la compra' })
+    @MaxLength(100)
+    clave!: string;
+
+    @IsArray()
+    @ArrayNotEmpty({ message: 'Elegí al menos una entrada' })
+    @ArrayUnique()
+    @ArrayMaxSize(50)
+    @EsId({ each: true })
+    idsTickets!: number[];
+
+    @IsOptional()
+    @Transform(limpiar)
+    @IsString()
+    @MaxLength(300, { message: 'El comentario no puede superar los 300 caracteres' })
+    motivo?: string;
 }

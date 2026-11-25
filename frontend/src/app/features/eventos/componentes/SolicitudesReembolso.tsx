@@ -207,7 +207,11 @@ const SolicitudesReembolso = ({ idEvento, solicitudes, onCambio }: SolicitudesRe
                                             <p className="text-slate-700">{s.motivo}</p>
                                             <p className="text-xs text-slate-500">
                                                 {fechaCortaConDia(s.fechaHora)} {horaArgentina(s.fechaHora)} ·{" "}
-                                                {s.origen === "Cancelacion" ? "generada al cancelar" : `cargó ${s.usuarioRegistro?.nombre ?? "—"}`}
+                                                {s.origen === "Cancelacion"
+                                                    ? "generada al cancelar"
+                                                    : s.origen === "Online"
+                                                      ? "pedida por el comprador desde el mail"
+                                                      : `cargó ${s.usuarioRegistro?.nombre ?? "—"}`}
                                             </p>
                                         </td>
                                         <td className="px-3 py-3 text-right font-semibold tabular-nums text-slate-900">{formatPrecio(Number(s.monto))}</td>

@@ -8,6 +8,9 @@ import { armarTicketsDelLote, liberarReservasVencidas, lugaresOcupados, publicar
 import { pdfDeTickets } from './utils/pdf-tickets';
 import { NOMBRE_BOLETERIA, esNombreReservado } from './utils/boleteria';
 import { mismoNombre } from '../utils/texto';
+import { Prisma } from '@prisma/client';
+import { describirCambios, describirLote, detalleEdicion, plata, registrarAuditoria, simple } from '../auditorias/registrar';
+import type { CodigoAccion } from '../auditorias/acciones';
 
 const JORNADA_SUSPENDIDA = 'La jornada está suspendida: reprogramala para cargar entradas';
 
@@ -62,6 +65,10 @@ export class EntradasService {
         return this.prisma.entrada.findUnique({ where: { id } });
     }
 
+    private auditar(db: Prisma.TransactionClient, codigo: CodigoAccion, idEntrada: number, descripcion: string) {
+        return registrarAuditoria(db, { codigo, descripcion, tabla: 'Entradas', idRegistro: idEntrada });
+    }
+
     private async obtenerEntrada(id: number) {
         const entrada = await this.prisma.entrada.findUnique({ where: { id }, include: { jornada: true } });
         if (!entrada) {
@@ -87,7 +94,11 @@ export class EntradasService {
             throw new ConflictException(`La cantidad de entradas excede la capacidad de la jornada. Capacidad restante: ${jornada.capacidad - ocupados}`);
         }
         await this.validarDescripcionDisponible(data.idJornada, data.descripcion);
-        return this.prisma.entrada.create({ data });
+        return this.prisma.$transaction(async (tx) => {
+            const lote = await tx.entrada.create({ data });
+            await this.auditar(tx, 'entradas.crear', lote.id, `Creó ${await describirLote(tx, lote)}: ${lote.cantidad} tickets a ${plata(lote.precio)}`);
+            return lote;
+        });
     }
 
     /*
@@ -144,9 +155,15 @@ export class EntradasService {
             throw new ConflictException(`No se creó el lote en ninguna jornada. ${problemas.join('. ')}`);
         }
 
-        return this.prisma.$transaction(
-            jornadas.map((jornada) => this.prisma.entrada.create({ data: { ...entrada, idJornada: jornada.id } }))
-        );
+        return this.prisma.$transaction(async (tx) => {
+            const creados: Prisma.EntradaGetPayload<object>[] = [];
+            for (const jornada of jornadas) {
+                const lote = await tx.entrada.create({ data: { ...entrada, idJornada: jornada.id } });
+                await this.auditar(tx, 'entradas.crear', lote.id, `Creó ${await describirLote(tx, lote)}: ${lote.cantidad} tickets a ${plata(lote.precio)}`);
+                creados.push(lote);
+            }
+            return creados;
+        });
     }
 
     async updateEntrada(id: number, data: UpdateEntradaDto) {
@@ -177,10 +194,15 @@ export class EntradasService {
             }
         }
 
-        return this.prisma.entrada.update({
-            where: { id },
-            data
-        })
+        return this.prisma.$transaction(async (tx) => {
+            const actualizado = await tx.entrada.update({ where: { id }, data });
+            await this.auditar(tx, 'entradas.editar', id, detalleEdicion(await describirLote(tx, entrada), describirCambios(entrada, data, {
+                descripcion: 'Nombre',
+                precio: ['Precio', plata],
+                cantidad: ['Cantidad', simple],
+            })));
+            return actualizado;
+        });
     }
 
     /*
@@ -202,7 +224,11 @@ export class EntradasService {
         if (entrada.estado !== "Borrador") {
             throw new ConflictException('Solo se pueden publicar lotes en borrador');
         }
-        return this.prisma.$transaction((tx) => publicarLoteOnline(tx, entrada));
+        return this.prisma.$transaction(async (tx) => {
+            const publicado = await publicarLoteOnline(tx, entrada);
+            await this.auditar(tx, 'entradas.publicar', id, `Publicó ${await describirLote(tx, entrada)}: ${entrada.cantidad} tickets a la venta`);
+            return publicado;
+        });
     }
 
     /*
@@ -214,26 +240,29 @@ export class EntradasService {
     */
     private async validarVentaPausable(id: number) {
         const entrada = await this.obtenerEntrada(id);
-        if (entrada.esBoleteria) return;
+        if (entrada.esBoleteria) return entrada;
         if (entrada.esFisica || entrada.estado !== 'Disponible') {
             throw new ConflictException('Solo se puede pausar o reanudar la venta de un lote online publicado');
         }
+        return entrada;
     }
 
     async habilitarEntrada(id: number) {
-        await this.validarVentaPausable(id);
-        return this.prisma.entrada.update({
-            where: { id },
-            data: {habilitada: true}
-        })
+        const entrada = await this.validarVentaPausable(id);
+        return this.prisma.$transaction(async (tx) => {
+            const actualizada = await tx.entrada.update({ where: { id }, data: { habilitada: true } });
+            await this.auditar(tx, 'entradas.habilitar', id, `Reanudó la venta de ${await describirLote(tx, entrada)}`);
+            return actualizada;
+        });
     }
 
     async deshabilitarEntrada(id: number) {
-        await this.validarVentaPausable(id);
-        return this.prisma.entrada.update({
-            where: { id },
-            data: {habilitada: false}
-        })
+        const entrada = await this.validarVentaPausable(id);
+        return this.prisma.$transaction(async (tx) => {
+            const actualizada = await tx.entrada.update({ where: { id }, data: { habilitada: false } });
+            await this.auditar(tx, 'entradas.deshabilitar', id, `Pausó la venta de ${await describirLote(tx, entrada)}`);
+            return actualizada;
+        });
     }
 
     /*
@@ -268,11 +297,13 @@ export class EntradasService {
                 throw new ConflictException(`Hay ${asignados} ticket(s) asignados a puntos de venta: primero hay que rendirlos`);
             }
 
-            await tx.ticketEvento.updateMany({
+            const anulados = await tx.ticketEvento.updateMany({
                 where: { idEntrada: id, estado: { in: ['Disponible', 'Impreso'] } },
                 data: { estado: 'Anulado' },
             });
-            return tx.entrada.update({ where: { id }, data: { estado: 'Anulado', habilitada: false } });
+            const anulada = await tx.entrada.update({ where: { id }, data: { estado: 'Anulado', habilitada: false } });
+            await this.auditar(tx, 'entradas.anular', id, `Anuló ${await describirLote(tx, entrada)}: ${anulados.count} ticket(s) sin vender anulados`);
+            return anulada;
         });
     }
 
@@ -321,6 +352,7 @@ export class EntradasService {
                 throw new ConflictException('Este lote ya fue impreso, no se puede volver a imprimir');
             }
             await tx.ticketEvento.createMany({ data: nuevosTickets });
+            await this.auditar(tx, 'entradas.imprimir', id, `Imprimió ${await describirLote(tx, entrada)}: ${nuevosTickets.length} tickets`);
         });
 
         return bufferPDF;
@@ -343,12 +375,15 @@ export class EntradasService {
             if (tickets > 0) {
                 throw new ConflictException('La boletería ya tuvo ventas: no se puede quitar, pausala');
             }
-            return this.prisma.entrada.delete({ where: { id } });
-        }
-        if (entrada.estado !== "Borrador") {
+        } else if (entrada.estado !== "Borrador") {
             throw new ConflictException('Un lote publicado o impreso no se elimina: se anula');
         }
-        return this.prisma.entrada.delete({ where: { id } });
+        return this.prisma.$transaction(async (tx) => {
+            const descripcion = `Eliminó ${await describirLote(tx, entrada)}`;
+            const eliminado = await tx.entrada.delete({ where: { id } });
+            await this.auditar(tx, 'entradas.eliminar', id, descripcion);
+            return eliminado;
+        });
     }
 
     /*
@@ -382,7 +417,7 @@ export class EntradasService {
             });
             const boleteriaDe = new Map(existentes.map((e) => [e.idJornada, e]));
 
-            return Promise.all(
+            const resultado = await Promise.all(
                 jornadas.map((jornada) => {
                     const existente = boleteriaDe.get(jornada.id);
                     if (existente) {
@@ -404,6 +439,14 @@ export class EntradasService {
                     });
                 }),
             );
+            // Un registro por jornada: precio anterior (si ya tenía boletería) y nuevo
+            for (const boleteria of resultado) {
+                const anterior = boleteriaDe.get(boleteria.idJornada);
+                await this.auditar(tx, 'entradas.configurarBoleteria', boleteria.id, anterior
+                    ? `Cambió el precio de la boletería de ${await describirLote(tx, boleteria)}: ${plata(anterior.precio)} → ${plata(boleteria.precio)}`
+                    : `Habilitó la boletería en ${await describirLote(tx, boleteria)} a ${plata(boleteria.precio)}`);
+            }
+            return resultado;
         });
     }
 

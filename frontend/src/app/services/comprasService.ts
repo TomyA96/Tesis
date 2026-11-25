@@ -62,6 +62,7 @@ export interface EntradaComprada {
     de vuelta de Mercado Pago, o al crear una compra gratuita): sin ella el
     número de orden solo no alcanza, así nadie puede ver los QR de otro.
 */
+// Las entradas con sus QR, y el email al que también se mandaron
 export function getEntradasDeCompra(idOrden: number, clave: string) {
-    return api.get<EntradaComprada[]>(`/compras/${idOrden}/entradas?clave=${encodeURIComponent(clave)}`);
+    return api.get<{ email: string | null; entradas: EntradaComprada[] }>(`/compras/${idOrden}/entradas?clave=${encodeURIComponent(clave)}`);
 }

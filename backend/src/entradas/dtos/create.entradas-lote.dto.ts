@@ -1,6 +1,7 @@
-import { ArrayMinSize, ArrayUnique, IsArray, IsInt } from "class-validator";
+import { ArrayMinSize, ArrayUnique, IsArray } from "class-validator";
 import { OmitType } from "@nestjs/mapped-types";
 import { CreateEntradaDto } from "./create.entrada.dto";
+import { EsId } from '../../utils/validaciones';
 
 /*
     Los datos de UNA entrada (sin idJornada, con las mismas validaciones) más
@@ -11,6 +12,6 @@ export class CreateEntradasLoteDto extends OmitType(CreateEntradaDto, ['idJornad
     @ArrayMinSize(1)
     // Una jornada repetida crearía dos lotes iguales en la misma jornada
     @ArrayUnique()
-    @IsInt({ each: true })
+    @EsId({ each: true })
     idsJornadas!: number[];
 }

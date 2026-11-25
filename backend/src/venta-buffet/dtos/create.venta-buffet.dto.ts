@@ -1,6 +1,7 @@
 import { Type } from "class-transformer";
 import { ArrayNotEmpty, IsArray, IsEnum, IsInt, Max, Min, ValidateNested } from "class-validator";
 import { MedioPagoBuffet } from "@prisma/client";
+import { EsId } from '../../utils/validaciones';
 
 /*
     Un renglón de la venta: qué producto y cuántos. El precio NO viene acá:
@@ -8,7 +9,7 @@ import { MedioPagoBuffet } from "@prisma/client";
     cobrar un monto distinto desde la pantalla.
 */
 class ItemVentaBuffetDto {
-    @IsInt()
+    @EsId()
     idProducto!: number;
 
     @IsInt()

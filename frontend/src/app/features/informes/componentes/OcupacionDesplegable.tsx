@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { cn } from "../../../../lib/cn";
-import type { EventoResumen } from "../../../services/informesService";
+import { textoSituacionEvento, textoSituacionJornada, type EventoResumen } from "../../../services/informesService";
 import { fechaCortaConDia } from "../../../utils/zonaHoraria";
 
 type OcupacionDesplegableProps = {
@@ -12,14 +12,15 @@ type OcupacionDesplegableProps = {
 
 const formatoPorcentaje = (valor: number) => `${valor.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%`;
 
-type BarraProps = { porcentaje: number; detalle: string; tenue?: boolean };
+type BarraProps = { porcentaje: number; detalle: string; tenue?: boolean; enCurso?: boolean };
 
 // La barra va de 0 a 100% (la capacidad), así que se compara contra el lugar que había, no contra el resto de los eventos
-const BarraOcupacion = ({ porcentaje, detalle, tenue = false }: BarraProps) => (
+const BarraOcupacion = ({ porcentaje, detalle, tenue = false, enCurso = false }: BarraProps) => (
     <>
         <div className="h-2.5 rounded-r bg-slate-100">
             <div
-                className={cn("h-full rounded-r", tenue ? "bg-blue-300" : "bg-blue-600")}
+                // En verde lo que está pasando ahora
+                className={cn("h-full rounded-r", enCurso ? "bg-emerald-500" : tenue ? "bg-blue-300" : "bg-blue-600")}
                 style={{ width: `${Math.min(porcentaje, 100)}%` }}
             />
         </div>
@@ -30,7 +31,7 @@ const BarraOcupacion = ({ porcentaje, detalle, tenue = false }: BarraProps) => (
 
 /*
     Ocupación de cada evento (asistentes sobre capacidad de sus jornadas ya
-    realizadas). Un evento con más de una jornada se puede abrir para ver la
+    realizadas; las que están en curso se muestran aparte, en vivo). Un evento con más de una jornada se puede abrir para ver la
     ocupación de cada una. Van del más lleno al más vacío (los que todavía no
     tuvieron jornadas, al final), y se ven los primeros `maximo`.
 */
@@ -38,7 +39,12 @@ const OcupacionDesplegable = ({ eventos, maximo = 5 }: OcupacionDesplegableProps
     const [abiertos, setAbiertos] = useState<Set<number>>(new Set());
     const [verTodos, setVerTodos] = useState(false);
 
-    const ordenados = [...eventos].sort((a, b) => (b.ocupacion.porcentaje ?? -1) - (a.ocupacion.porcentaje ?? -1));
+    // Primero los que tienen algo en curso, para seguirlos sin buscar
+    const tieneEnCurso = (e: EventoResumen) => e.ocupacion.jornadas.some((j) => j.enCurso);
+    const ordenados = [...eventos].sort(
+        (a, b) =>
+            Number(tieneEnCurso(b)) - Number(tieneEnCurso(a)) || (b.ocupacion.porcentaje ?? -1) - (a.ocupacion.porcentaje ?? -1),
+    );
     const visibles = verTodos ? ordenados : ordenados.slice(0, maximo);
     const ocultos = ordenados.length - maximo;
 
@@ -55,9 +61,13 @@ const OcupacionDesplegable = ({ eventos, maximo = 5 }: OcupacionDesplegableProps
     return (
         <div className="flex flex-col gap-1">
             {visibles.map((evento) => {
-                const { porcentaje, asistentes, capacidad, jornadas } = evento.ocupacion;
+                const { porcentaje, asistentes, capacidad, jornadas, situacion } = evento.ocupacion;
                 const desplegable = jornadas.length > 1;
                 const abierto = abiertos.has(evento.id);
+                const enCurso = jornadas.filter((j) => j.enCurso);
+                // Sin ninguna jornada terminada, la fila muestra lo que va de la que está en curso
+                const vivos = enCurso.reduce((suma, j) => suma + j.asistentes, 0);
+                const lugares = enCurso.reduce((suma, j) => suma + j.capacidad, 0);
 
                 return (
                     <div key={evento.id}>
@@ -76,23 +86,34 @@ const OcupacionDesplegable = ({ eventos, maximo = 5 }: OcupacionDesplegableProps
                                         !desplegable && "invisible",
                                     )}
                                 />
-                                <span className="truncate text-sm font-medium text-slate-700">{evento.nombre}</span>
+                                <span className="min-w-0">
+                                    <span className="block truncate text-sm font-medium text-slate-700">{evento.nombre}</span>
+                                    {enCurso.length > 0 && (
+                                        <span className="block text-xs font-semibold text-emerald-700">
+                                            {textoSituacionJornada[enCurso[0].situacion]}
+                                        </span>
+                                    )}
+                                </span>
                             </span>
-                            {porcentaje === null ? (
-                                <span className="col-span-3 text-xs text-slate-400">Sin jornadas realizadas</span>
-                            ) : (
+                            {porcentaje !== null ? (
                                 <BarraOcupacion porcentaje={porcentaje} detalle={`${asistentes} / ${capacidad}`} />
+                            ) : lugares > 0 ? (
+                                <BarraOcupacion enCurso porcentaje={(vivos / lugares) * 100} detalle={`${vivos} / ${lugares}`} />
+                            ) : (
+                                <span className="col-span-3 text-xs text-slate-400">{textoSituacionEvento[situacion]}</span>
                             )}
                         </button>
 
                         {abierto &&
                             jornadas.map((jornada) => (
                                 <div key={jornada.id} className={cn(columnas, "px-1 py-1")}>
-                                    <span className="truncate pl-5 text-xs text-slate-500">
+                                    <span className={cn("truncate pl-5 text-xs", jornada.enCurso ? "font-semibold text-emerald-700" : "text-slate-500")}>
                                         {jornada.nombre || fechaCortaConDia(jornada.fechaHoraInicio)}
+                                        {jornada.enCurso && ` · ${textoSituacionJornada[jornada.situacion]}`}
                                     </span>
                                     <BarraOcupacion
                                         tenue
+                                        enCurso={jornada.enCurso}
                                         porcentaje={jornada.porcentaje ?? 0}
                                         detalle={`${jornada.asistentes} / ${jornada.capacidad}`}
                                     />
