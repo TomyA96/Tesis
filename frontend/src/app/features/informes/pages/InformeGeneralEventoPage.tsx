@@ -60,9 +60,9 @@ const InformeGeneralEventoPage = () => {
                         <BarraComposicion
                             formato={formatPesosEnteros}
                             partes={[
-                                { nombre: "Entradas", valor: finanzas.entradas, color: "#0D9488" },
-                                { nombre: "Buffet", valor: finanzas.buffet, color: "#7C3AED" },
-                                { nombre: "Otros ingresos", valor: finanzas.otrosIngresos, color: "#D97706" },
+                                { nombre: "Entradas", valor: finanzas.entradas, color: "var(--grafico-teal)" },
+                                { nombre: "Buffet", valor: finanzas.buffet, color: "var(--grafico-violeta)" },
+                                { nombre: "Otros ingresos", valor: finanzas.otrosIngresos, color: "var(--grafico-ambar)" },
                             ]}
                         />
                     }
@@ -119,8 +119,8 @@ const InformeGeneralEventoPage = () => {
                         <BarrasApiladas
                             formato={formatPesosEnteros}
                             series={[
-                                { nombre: "Entradas", color: "#0D9488" },
-                                { nombre: "Buffet", color: "#7C3AED" },
+                                { nombre: "Entradas", color: "var(--grafico-teal)" },
+                                { nombre: "Buffet", color: "var(--grafico-violeta)" },
                             ]}
                             data={jornadas.map((j) => ({
                                 clave: j.id,

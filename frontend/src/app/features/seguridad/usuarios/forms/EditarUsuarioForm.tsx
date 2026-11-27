@@ -4,7 +4,7 @@ import Btn from "../../../../ui/componentes/Btn";
 import Select from "../../../../ui/componentes/Select";
 import { useState, type FormEvent } from "react";
 import SelectorPerfiles from "../components/SelectorPerfiles";
-import { validarNombreCompleto } from "../utils/usuarioForm";
+import { MAX_CONTRASENA, validarNombreCompleto } from "../utils/usuarioForm";
 import type { Perfil } from "../../../../services/perfilesService";
 import { opcionesEstadoUsuario, updateUsuario, type EstadoUsuario, type Usuario , type UpdateUsuario} from "../../../../services/usuariosService";
 
@@ -115,6 +115,7 @@ const EditarUsuarioForm = ({usuario, perfiles, onCancel, onUpdated}: EditarUsuar
                     <Input label="Contraseña" 
                         name="password" 
                         type="password" 
+                        maxLength={MAX_CONTRASENA}
                         placeholder="Introduzca la nueva contraseña" 
                         required={camposEditables.password} 
                         value={password}
@@ -123,6 +124,7 @@ const EditarUsuarioForm = ({usuario, perfiles, onCancel, onUpdated}: EditarUsuar
                     <Input label="Confirmar Contraseña" 
                         name="confirmPassword" 
                         type="password" 
+                        maxLength={MAX_CONTRASENA}
                         placeholder="Confirme la nueva contraseña" 
                         required={camposEditables.password} 
                         value={confirmPassword} 

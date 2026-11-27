@@ -4,11 +4,6 @@ import { listarPerfilesUsuario, renderEstado } from "../../../ui/componentes/Gen
 
 export const columnasUsuario: Column<Usuario>[] = [
   {
-    key: "id",
-    label: "#",
-    render: (value) => String(value).padStart(3, "0"),
-  },
-  {
     key: "usuario",
     label: "Usuario",
   },

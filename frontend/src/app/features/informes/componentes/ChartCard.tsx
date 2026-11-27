@@ -18,7 +18,7 @@ type ChartCardProps = {
 const ChartCard = ({ titulo, subtitulo, action, centrado = false, children }: ChartCardProps) => {
   return (
     <section className="flex flex-col bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-      <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-slate-100 bg-gradient-to-r from-slate-50 to-white">
+      <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-slate-100 bg-gradient-to-r from-slate-50 to-white dark:from-[#1e293b] dark:to-[#151d2e]">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold tracking-wide text-slate-900 uppercase">
             {titulo}

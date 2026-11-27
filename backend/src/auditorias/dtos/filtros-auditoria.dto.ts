@@ -1,7 +1,7 @@
 import { Transform } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { MODULOS, type Modulo } from '../acciones';
-import { EsId } from '../../utils/validaciones';
+import { EsDiaExistente, EsId } from '../../utils/validaciones';
 
 /*
     Los filtros llegan en la URL (?modulo=Seguridad&exito=no&pagina=2): todo
@@ -12,7 +12,6 @@ const aNumero = ({ value }: { value: unknown }) => (value === '' || value === un
 const aTexto = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() || undefined : value);
 
 export const POR_PAGINA_AUDITORIA = 25;
-const DIA = /^\d{4}-\d{2}-\d{2}$/;
 
 export class FiltrosAuditoriaDto {
     // Usuario que hizo la acción
@@ -35,12 +34,12 @@ export class FiltrosAuditoriaDto {
     // Rango de días (hora argentina), "AAAA-MM-DD"
     @IsOptional()
     @Transform(vacioAUndefined)
-    @Matches(DIA, { message: 'La fecha "desde" tiene que tener el formato AAAA-MM-DD' })
+    @EsDiaExistente({ message: 'La fecha "desde" tiene que ser un día que exista, con el formato AAAA-MM-DD' })
     desde?: string;
 
     @IsOptional()
     @Transform(vacioAUndefined)
-    @Matches(DIA, { message: 'La fecha "hasta" tiene que tener el formato AAAA-MM-DD' })
+    @EsDiaExistente({ message: 'La fecha "hasta" tiene que ser un día que exista, con el formato AAAA-MM-DD' })
     hasta?: string;
 
     // Busca en el detalle, en el usuario (nombre o usuario) y en el usuario que se escribió en un login

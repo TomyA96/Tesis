@@ -20,7 +20,7 @@ const TabsInforme = ({ tabs, activeTab }: TabsInformeProps) => {
         const clase = cn(
           "px-4 py-2 rounded-xl text-sm font-semibold transition-all duration-150",
           activeTab === tab.id
-            ? "bg-slate-900 text-white shadow-sm"
+            ? "bg-slate-900 text-white shadow-sm dark:bg-blue-600"
             : "text-slate-500 hover:bg-slate-50"
         );
 

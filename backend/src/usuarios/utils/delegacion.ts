@@ -1,5 +1,6 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { tienePerfilAdministrador } from './administradores';
 
 type Db = Prisma.TransactionClient;
 
@@ -33,6 +34,11 @@ export const permisosDelUsuario = async (db: Db, idUsuario: number): Promise<Set
     Solo se revisan los perfiles que CAMBIAN (los que se agregan o se quitan):
     editar el nombre o la contraseña de alguien no falla porque ese alguien
     tenga un perfil más alto.
+
+    El perfil Administrador es la excepción: solo lo asigna o lo quita un
+    administrador. Tener todos sus permisos no alcanza (se pueden juntar
+    sumando varios perfiles), porque serlo da algo más que permisos: poder
+    editar y eliminar a otros administradores.
 */
 export const validarPerfilesQueCambian = async (
     db: Db,
@@ -43,18 +49,21 @@ export const validarPerfilesQueCambian = async (
     if (ids.length === 0) return;
 
     const propios = await permisosDelUsuario(db, idUsuarioActual);
-    const todos = (await db.permiso.findMany({ select: { codigo: true } })).map((p) => p.codigo);
     const perfiles = await db.perfil.findMany({
         where: { id: { in: ids } },
         select: { id: true, nombre: true, esAdministrador: true, permisos: { select: { permiso: { select: { codigo: true } } } } },
     });
 
     for (const perfil of perfiles) {
-        // El perfil Administrador tiene todos los permisos, aunque le falte alguna fila
-        const delPerfil = perfil.esAdministrador ? todos : perfil.permisos.map((p) => p.permiso.codigo);
-        const faltan = delPerfil.filter((codigo) => !propios.has(codigo));
+        const accion = cambios.agregados.includes(perfil.id) ? 'asignar' : 'quitar';
+        if (perfil.esAdministrador) {
+            if (!(await tienePerfilAdministrador(db, idUsuarioActual))) {
+                throw new ForbiddenException(`Solo un administrador puede ${accion} el perfil «${perfil.nombre}»`);
+            }
+            continue;
+        }
+        const faltan = perfil.permisos.map((p) => p.permiso.codigo).filter((codigo) => !propios.has(codigo));
         if (faltan.length > 0) {
-            const accion = cambios.agregados.includes(perfil.id) ? 'asignar' : 'quitar';
             throw new ForbiddenException(
                 `No podés ${accion} el perfil «${perfil.nombre}»: incluye permisos que vos no tenés (${resumir(faltan)})`,
             );
@@ -63,24 +72,58 @@ export const validarPerfilesQueCambian = async (
 };
 
 /*
-    Misma regla aplicada a la persona: solo podés editar a alguien si vos
-    tenés todos los permisos que tiene esa persona.
+    Solo el perfil Administrador puede dar todos los permisos: ni un perfil
+    común, ni varios sumados. Si no, habría administradores "de hecho", sin las
+    protecciones del perfil (quién lo asigna, quién los edita, que quede al
+    menos uno).
 
-    Sin esto, quien tiene usuarios.editar podía cambiarle la contraseña (o el
-    nombre de usuario) a un administrador, entrar con esa cuenta y quedarse
-    con todos los permisos: una toma de cuenta. Con la regla, un usuario
-    común no puede tocar a un administrador; un administrador puede editar a
-    todos (tiene todos los permisos), y cualquiera puede editarse a sí mismo.
+    ¿Estos permisos son TODOS los del sistema? El Set cuenta una sola vez el
+    permiso que está repetido en dos perfiles; every pide que no falte ninguno.
 */
-export const validarPuedeEditarUsuario = async (db: Db, idUsuarioActual: number, idUsuario: number) => {
-    if (idUsuarioActual === idUsuario) return;
-    const propios = await permisosDelUsuario(db, idUsuarioActual);
-    const delOtro = await permisosDelUsuario(db, idUsuario);
-    const faltan = [...delOtro].filter((codigo) => !propios.has(codigo));
-    if (faltan.length > 0) {
-        throw new ForbiddenException(
-            `No podés editar a este usuario: tiene permisos que vos no tenés (${resumir(faltan)})`,
+export const sonTodosLosPermisos = async (db: Db, idsPermisos: number[]) => {
+    const juntos = new Set(idsPermisos);
+    const todos = await db.permiso.findMany({ select: { id: true } });
+    return todos.every((permiso) => juntos.has(permiso.id));
+};
+
+// Los permisos de varios perfiles juntos (con repetidos: sonTodosLosPermisos los cuenta una vez)
+const permisosDePerfiles = async (db: Db, idsPerfiles: number[]) =>
+    (await db.permisoPerfil.findMany({ where: { idPerfil: { in: idsPerfiles } }, select: { idPermiso: true } }))
+        .map((fila) => fila.idPermiso);
+
+// Al crear o editar un usuario: los perfiles elegidos no pueden sumar todos los permisos (salvo que esté el Administrador)
+export const validarQueNoSumenTodosLosPermisos = async (db: Db, idsPerfiles: number[]) => {
+    const incluyeAdministrador = (await db.perfil.count({ where: { id: { in: idsPerfiles }, esAdministrador: true } })) > 0;
+    if (incluyeAdministrador) return;
+    if (await sonTodosLosPermisos(db, await permisosDePerfiles(db, idsPerfiles))) {
+        throw new ConflictException(
+            'Esos perfiles juntos tienen todos los permisos: para eso está el perfil Administrador',
         );
+    }
+};
+
+/*
+    Al cambiar los permisos de un perfil: ningún usuario que lo tenga puede
+    pasar a juntar todos sumándolo a sus otros perfiles. Sin esto se llegaría
+    por la otra puerta: primero se asignan los perfiles y después se les
+    agrega el permiso que faltaba.
+*/
+export const validarQueNadieJunteTodosLosPermisos = async (db: Db, idPerfil: number, idsPermisos: number[]) => {
+    const usuarios = await db.usuario.findMany({
+        where: {
+            eliminado: false,
+            perfiles: { some: { idPerfil } },
+            NOT: { perfiles: { some: { perfil: { esAdministrador: true } } } },
+        },
+        select: { usuario: true, perfiles: { select: { idPerfil: true } } },
+    });
+    for (const u of usuarios) {
+        const otros = u.perfiles.map((p) => p.idPerfil).filter((id) => id !== idPerfil);
+        if (await sonTodosLosPermisos(db, [...idsPermisos, ...(await permisosDePerfiles(db, otros))])) {
+            throw new ConflictException(
+                `No se puede guardar: el usuario ${u.usuario} juntaría todos los permisos sumando sus perfiles. Para eso está el perfil Administrador`,
+            );
+        }
     }
 };
 

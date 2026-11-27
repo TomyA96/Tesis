@@ -15,6 +15,8 @@ import { columnasProveedores } from "../proveedores.columns";
 import { useState, useEffect, useMemo } from "react";
 import { getProveedores, deleteProveedor, type Proveedor } from "../../../services/proveedoresService";
 import { getRubros, type Rubro } from "../../../services/rubrosService";
+import SiPuede from "../../../ui/navegacion/SiPuede";
+import { useAuth } from "../../../context/AuthContext";
 
 // ── TIPOS ────────────────────────────────────────────────────────────────────
 
@@ -22,6 +24,8 @@ type ModalProveedores = "crearProveedor" | "editarProveedor" | "eliminarProveedo
 
 // ── COMPONENTE PRINCIPAL ─────────────────────────────────────────────────────
 const ProveedoresPage = () => {
+    const { puede } = useAuth();
+    const veRubros = puede("rubros.ver");
     const [proveedores, setProveedores] = useState<Proveedor[]>([]);
     /*
         Los rubros se cargan una sola vez acá y se pasan hacia abajo: los usan el
@@ -48,10 +52,11 @@ const ProveedoresPage = () => {
     }, []);
 
     useEffect(() => {
+        if (!veRubros) return;
         getRubros()
             .then(setRubros)
             .catch(() => setError("No se pudieron cargar los rubros"));
-    }, []);
+    }, [veRubros]);
 
     // A un proveedor se le paga: solo tienen sentido los rubros de Gasto o Mixto
     const rubrosGasto = useMemo(() => rubros.filter((rubro) => rubro.tipo !== "Ingreso"), [rubros]);
@@ -67,7 +72,7 @@ const ProveedoresPage = () => {
                 icono={<PencilLine />}
                 seccion="Administración"
                 titulo="Proveedores"
-                acciones={<Btn onClick={() => setActivarModal("crearProveedor")}>+ Agregar Proveedor</Btn>}
+                acciones={<SiPuede permiso={["proveedores.crear", "rubros.ver"]}><Btn onClick={() => setActivarModal("crearProveedor")}>+ Agregar Proveedor</Btn></SiPuede>}
             />
             <ContenedorDatos>
 
@@ -80,28 +85,32 @@ const ProveedoresPage = () => {
                 <GenericTable<Proveedor>
                     columns={columnasProveedores}
                     data={proveedoresFiltrados}
-                    actions={(row) => (
+                    actions={!(puede("proveedores.editar") && veRubros) && !puede("proveedores.eliminar") ? undefined : (row) => (
                         <div className="grid grid-cols-2 gap-2">
-                            <Btn
-                                size="sm"
-                                variant="outline"
-                                onClick={() => {
-                                    setProveedorSeleccionado(row);
-                                    setActivarModal("editarProveedor");
-                                }}
-                            >
-                                Editar
-                            </Btn>
-                            <Btn
-                                size="sm"
-                                variant="danger"
-                                onClick={() => {
-                                    setProveedorSeleccionado(row);
-                                    setActivarModal("eliminarProveedor");
-                                }}
-                            >
-                                Eliminar
-                            </Btn>
+                            <SiPuede permiso={["proveedores.editar", "rubros.ver"]}>
+                                <Btn
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => {
+                                        setProveedorSeleccionado(row);
+                                        setActivarModal("editarProveedor");
+                                    }}
+                                >
+                                    Editar
+                                </Btn>
+                            </SiPuede>
+                            <SiPuede permiso="proveedores.eliminar">
+                                <Btn
+                                    size="sm"
+                                    variant="danger"
+                                    onClick={() => {
+                                        setProveedorSeleccionado(row);
+                                        setActivarModal("eliminarProveedor");
+                                    }}
+                                >
+                                    Eliminar
+                                </Btn>
+                            </SiPuede>
                         </div>
                     )}
                 />

@@ -1,9 +1,11 @@
 import Menu from "./Menu";  
 import InfoUser  from "../componentes/InfoUser";
 import Btn from "../componentes/Btn";
+import BotonTema from "../componentes/BotonTema";
 import { RUTAS } from "../../constantes/Rutas";
 import { cn } from "../../../lib/cn";
 import { useAuth } from "../../context/AuthContext";
+import { useSecciones } from "./useSecciones";
 // Importamos íconos de lucide-react 
 //npm install lucide-react
 import {
@@ -17,6 +19,7 @@ import {
 } from "lucide-react";
 
 import { NavLink, useLocation } from "react-router-dom";
+import escudo from "../../../assets/escudo.png";
 
 type SidebarSeccion = "seguridad" | "eventos" | "administración" | "informes" | "operaciones" | null;
 
@@ -41,19 +44,19 @@ const Sidebar = () => {
     const seccionActual = seccionDe(useLocation().pathname);
 
     const { logout, user } = useAuth();
+    // Solo las secciones y pantallas que el usuario puede ver (ver useSecciones)
+    const secciones = useSecciones();
 
     return (
-    <aside className="bg-gray-950
+    <aside className="tema-fijo bg-gray-950
             w-64                        
             h-screen
             flex flex-col
             border-r border-white/5 ">
         <header>
-            <div className="flex items-center gap-2.5">
-                    {/* Punto de color — reemplaza un logo por ahora, fácil de cambiar */}
-                    <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center ">
-                        <span className="text-white text-xs font-bold">EA</span>
-                    </div>
+            <div className="flex items-center gap-2.5 px-4 pt-3">
+                    {/* El mismo escudo que usa el sitio público */}
+                    <img src={escudo} alt="Escudo de El Arañado" className="h-12 w-auto" />
                     <div>
                         <h1 className="text-white text-sm font-bold leading-tight">El Arañado</h1>
                         {/* Subtítulo — le da contexto al sistema */}
@@ -83,63 +86,52 @@ const Sidebar = () => {
                     </NavLink>
                 </li>
                 {/* ── SECCIONES ─────────────────────────────────────────── */}
-                    <Menu
+                    {secciones.seguridad.inicio && <Menu
                         area="Seguridad"
                         icono={<Shield className="w-4 h-4" />}
                         activa={seccionActual === "seguridad"}
-                        href={RUTAS.seguridad.inicio}
-                        opciones={[
-                            { label: "Usuarios", href: RUTAS.seguridad.usuarios },
-                            { label: "Perfiles", href: RUTAS.seguridad.perfiles },
-                            { label: "Auditorias", href: RUTAS.seguridad.auditorias }
-                        ]}
-                    />
-                    <Menu
+                        href={secciones.seguridad.inicio}
+                        opciones={secciones.seguridad.opciones}
+                    />}
+                    {secciones.eventos.inicio && <Menu
                         area="Eventos"
                         icono={<CalendarDays className="w-4 h-4" />}
                         activa={seccionActual === "eventos"}
-                        href={RUTAS.eventos.inicio}
-                        opciones={[
-                            {label: "Crear Evento", href: RUTAS.eventos.crear},
-                            {label: "Puntos de venta", href: RUTAS.eventos.puntosVenta},
-                        ]}
-                    />
-                    <Menu
+                        href={secciones.eventos.inicio}
+                        opciones={secciones.eventos.opciones}
+                    />}
+                    {secciones.administracion.inicio && <Menu
                         area="Administración"
-                        icono={<PencilLine  className="w-4 h-4" />}
+                        icono={<PencilLine className="w-4 h-4" />}
                         activa={seccionActual === "administración"}
-                        href={RUTAS.administracion.inicio}
-                        opciones={[
-                            { label: "Productos", href: RUTAS.administracion.productos },
-                            { label: "Proveedores", href: RUTAS.administracion.proveedores },
-                            { label: "Fuentes de ingreso", href: RUTAS.administracion.fuentesIngreso },
-                            { label: "Rubros", href: RUTAS.administracion.rubros }
-                        ]}
-                    />
+                        href={secciones.administracion.inicio}
+                        opciones={secciones.administracion.opciones}
+                    />}
                     {/*
                         Informes y Operaciones tienen una sola pantalla de inicio: van
                         sin submenú (una opción que repite el botón de arriba confunde).
                         Cuando sumen otra pantalla, se le pasan opciones y el submenú aparece.
                     */}
-                    <Menu
+                    {secciones.informes.inicio && <Menu
                         area="Informes"
                         icono={<BarChart2 className="w-4 h-4" />}
                         activa={seccionActual === "informes"}
-                        href={RUTAS.informes.inicio}
-                    />
-                    <Menu
+                        href={secciones.informes.inicio}
+                        opciones={secciones.informes.opciones}
+                    />}
+                    {secciones.operaciones.inicio && <Menu
                         area="Operaciones"
                         icono={<Wrench className="w-4 h-4" />}
                         activa={seccionActual === "operaciones"}
-                        href={RUTAS.operaciones.inicio}
-                    />
-
-                
+                        href={secciones.operaciones.inicio}
+                        opciones={secciones.operaciones.opciones}
+                    />}
             </ul>
         </nav>
         <div className="border-t border-white/5 p-4 space-y-3">
                 {/* Debajo del nombre, el usuario con el que entró (antes decía "Administrador" para todos) */}
                 <InfoUser username={user?.nombre ?? ""} perfil={user?.usuario ?? ""} />
+                <BotonTema className="w-full border border-white/10 text-gray-400 hover:bg-white/5 hover:text-gray-200" />
                 <Btn
                     variant="danger"
                     size="sm"

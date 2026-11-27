@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Param, Body, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Param, Body, UseGuards, NotFoundException } from '@nestjs/common';
 import { FuentesIngresoService } from './fuentes-ingreso.service';
 import { CreateFuenteDto } from './dtos/create.fuente.dto';
 import { UpdateFuenteDto } from './dtos/update.fuente.dto';
@@ -20,8 +20,10 @@ export class FuentesIngresoController {
 
     @Permisos('fuentes.ver')
     @Get(':id')
-    findOne(@Param('id', ParseIdPipe) id: number) {
-        return this.fuentesIngresoService.findOne(id)
+    async findOne(@Param('id', ParseIdPipe) id: number) {
+        const fuente = await this.fuentesIngresoService.findOne(id);
+        if (!fuente) throw new NotFoundException('No existe la fuente de ingreso');
+        return fuente;
     }
 
     @Permisos('fuentes.crear')

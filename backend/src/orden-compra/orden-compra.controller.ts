@@ -1,4 +1,4 @@
-import { Controller, Get, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, UseGuards, NotFoundException } from '@nestjs/common';
 import { OrdenCompraService } from './orden-compra.service';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
@@ -24,7 +24,9 @@ export class OrdenCompraController {
     }
 
     @Get(':id')
-    findOne(@Param('id', ParseIdPipe) id: number) {
-        return this.ordenCompraService.findOne(id)
+    async findOne(@Param('id', ParseIdPipe) id: number) {
+        const orden = await this.ordenCompraService.findOne(id);
+        if (!orden) throw new NotFoundException('No existe la orden de compra');
+        return orden;
     }
 }

@@ -24,7 +24,7 @@ const GraficoAnillo = ({ partes, centroLabel, centroValor, formato = (v) => v.to
     let acumulado = 0;
     const gradiente =
         total === 0
-            ? "#E2E8F0 0% 100%"
+            ? "var(--grafico-vacio) 0% 100%"
             : partes
                   .map((p) => {
                       const desde = (acumulado / total) * 100;

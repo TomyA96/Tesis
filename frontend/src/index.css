@@ -14,3 +14,212 @@
     --color-sol: #fbbf24;
     --color-noche: #0f172a;
 }
+
+/*
+    ── TEMA CLARO / OSCURO (panel de administración y login) ──
+
+    Los componentes usan las clases de siempre (bg-white, text-gray-700...).
+    En vez de agregar una variante "dark:" en cada lugar, acá se declaran esos
+    colores por separado para fondos, textos y bordes, y la clase .dark (ver
+    lib/tema.ts) les cambia el valor. Un tono del modo oscuro se ajusta en un
+    único lugar. El sitio público no usa .dark: se ve siempre igual.
+
+    Se separan por uso porque el mismo color cumple papeles distintos:
+    bg-white tiene que oscurecerse, pero text-white sigue siendo blanco.
+*/
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+    --background-color-white: var(--color-white);
+    --background-color-gray-50: var(--color-gray-50);
+    --background-color-gray-100: var(--color-gray-100);
+    --background-color-gray-200: var(--color-gray-200);
+    --background-color-gray-300: var(--color-gray-300);
+    --background-color-slate-50: var(--color-slate-50);
+    --background-color-slate-100: var(--color-slate-100);
+    --background-color-gray-700: var(--color-gray-700);
+    --background-color-gray-800: var(--color-gray-800);
+    --background-color-blue-50: var(--color-blue-50);
+    --background-color-sky-50: var(--color-sky-50);
+    --background-color-sky-100: var(--color-sky-100);
+    --background-color-indigo-50: var(--color-indigo-50);
+    --background-color-purple-50: var(--color-purple-50);
+    --background-color-emerald-50: var(--color-emerald-50);
+    --background-color-emerald-100: var(--color-emerald-100);
+    --background-color-red-50: var(--color-red-50);
+    --background-color-red-100: var(--color-red-100);
+    --background-color-rose-50: var(--color-rose-50);
+    --background-color-amber-50: var(--color-amber-50);
+    --background-color-amber-100: var(--color-amber-100);
+    --background-color-yellow-50: var(--color-yellow-50);
+    --background-color-orange-50: var(--color-orange-50);
+    --background-color-amber-300: var(--color-amber-300);
+    --text-color-gray-500: var(--color-gray-500);
+    --text-color-gray-600: var(--color-gray-600);
+    --text-color-gray-700: var(--color-gray-700);
+    --text-color-gray-800: var(--color-gray-800);
+    --text-color-gray-900: var(--color-gray-900);
+    --text-color-slate-500: var(--color-slate-500);
+    --text-color-slate-600: var(--color-slate-600);
+    --text-color-slate-700: var(--color-slate-700);
+    --text-color-slate-800: var(--color-slate-800);
+    --text-color-slate-900: var(--color-slate-900);
+    --text-color-blue-600: var(--color-blue-600);
+    --text-color-blue-700: var(--color-blue-700);
+    --text-color-sky-800: var(--color-sky-800);
+    --text-color-sky-900: var(--color-sky-900);
+    --text-color-indigo-900: var(--color-indigo-900);
+    --text-color-emerald-600: var(--color-emerald-600);
+    --text-color-emerald-700: var(--color-emerald-700);
+    --text-color-emerald-800: var(--color-emerald-800);
+    --text-color-emerald-900: var(--color-emerald-900);
+    --text-color-green-600: var(--color-green-600);
+    --text-color-red-600: var(--color-red-600);
+    --text-color-red-700: var(--color-red-700);
+    --text-color-red-900: var(--color-red-900);
+    --text-color-rose-700: var(--color-rose-700);
+    --text-color-amber-700: var(--color-amber-700);
+    --text-color-amber-800: var(--color-amber-800);
+    --text-color-amber-900: var(--color-amber-900);
+    --text-color-amber-950: var(--color-amber-950);
+    --border-color-gray-100: var(--color-gray-100);
+    --border-color-gray-200: var(--color-gray-200);
+    --border-color-gray-300: var(--color-gray-300);
+    --border-color-gray-400: var(--color-gray-400);
+    --border-color-slate-100: var(--color-slate-100);
+    --border-color-slate-200: var(--color-slate-200);
+    --border-color-slate-300: var(--color-slate-300);
+    --border-color-blue-100: var(--color-blue-100);
+    --border-color-blue-300: var(--color-blue-300);
+    --border-color-sky-200: var(--color-sky-200);
+    --border-color-emerald-200: var(--color-emerald-200);
+    --border-color-red-200: var(--color-red-200);
+    --border-color-red-300: var(--color-red-300);
+    --border-color-amber-200: var(--color-amber-200);
+    --border-color-amber-300: var(--color-amber-300);
+    --ring-color-gray-300: var(--color-gray-300);
+    --ring-color-blue-100: var(--color-blue-100);
+    --ring-color-blue-200: var(--color-blue-200);
+    --ring-color-emerald-100: var(--color-emerald-100);
+    --ring-color-amber-100: var(--color-amber-100);
+    --ring-color-rose-100: var(--color-rose-100);
+}
+
+/* Colores de los gráficos de informes y del calendario */
+:root {
+    --grafico-azul: #2563eb;
+    --grafico-ambar: #d97706;
+    --grafico-teal: #0d9488;
+    --grafico-violeta: #7c3aed;
+    --grafico-rosa: #db2777;
+    --grafico-verde: #65a30d;
+    --grafico-rojo: #e11d48;
+    --grafico-gris: #94a3b8;
+    --grafico-vacio: #e2e8f0;
+    --grafico-separador: #ffffff;
+    --calendario-seleccion: #eff6ff;
+}
+
+.dark {
+    color-scheme: dark; /* calendarios, listas y barras de desplazamiento del navegador */
+    color: #e5e7eb;
+    background-color: #0b1120;
+    --calendario-seleccion: #14284a;
+
+    --background-color-white: #151d2e;
+    --background-color-gray-50: #1e293b;
+    --background-color-gray-100: #243044;
+    --background-color-gray-200: #2c3a52;
+    --background-color-gray-300: #3a4a66;
+    --background-color-slate-50: #1e293b;
+    --background-color-slate-100: #243044;
+    --background-color-gray-700: #475569;
+    --background-color-gray-800: #334155;
+    --background-color-blue-50: #14284a;
+    --background-color-sky-50: #0c2d42;
+    --background-color-sky-100: #123d59;
+    --background-color-indigo-50: #1e2150;
+    --background-color-purple-50: #2a1a47;
+    --background-color-emerald-50: #0f2e24;
+    --background-color-emerald-100: #15402f;
+    --background-color-red-50: #3a1620;
+    --background-color-red-100: #4c1d29;
+    --background-color-rose-50: #3a1620;
+    --background-color-amber-50: #33270d;
+    --background-color-amber-100: #453412;
+    --background-color-yellow-50: #332c0d;
+    --background-color-orange-50: #361f0e;
+    --background-color-amber-300: #5a4412;
+    --text-color-gray-500: #9ca3af;
+    --text-color-gray-600: #b6bfcc;
+    --text-color-gray-700: #cbd5e1;
+    --text-color-gray-800: #e5e7eb;
+    --text-color-gray-900: #f3f4f6;
+    --text-color-slate-500: #9ca3af;
+    --text-color-slate-600: #b6bfcc;
+    --text-color-slate-700: #cbd5e1;
+    --text-color-slate-800: #e5e7eb;
+    --text-color-slate-900: #f3f4f6;
+    --text-color-blue-600: #60a5fa;
+    --text-color-blue-700: #93c5fd;
+    --text-color-sky-800: #bae6fd;
+    --text-color-sky-900: #bae6fd;
+    --text-color-indigo-900: #c7d2fe;
+    --text-color-emerald-600: #34d399;
+    --text-color-emerald-700: #6ee7b7;
+    --text-color-emerald-800: #a7f3d0;
+    --text-color-emerald-900: #a7f3d0;
+    --text-color-green-600: #4ade80;
+    --text-color-red-600: #f87171;
+    --text-color-red-700: #fca5a5;
+    --text-color-red-900: #fecaca;
+    --text-color-rose-700: #fda4af;
+    --text-color-amber-700: #fcd34d;
+    --text-color-amber-800: #fde68a;
+    --text-color-amber-900: #fde68a;
+    --text-color-amber-950: #fde68a;
+    --border-color-gray-100: #243044;
+    --border-color-gray-200: #2c3a52;
+    --border-color-gray-300: #3a4a66;
+    --border-color-gray-400: #52627f;
+    --border-color-slate-100: #243044;
+    --border-color-slate-200: #2c3a52;
+    --border-color-slate-300: #3a4a66;
+    --border-color-blue-100: #1e3a66;
+    --border-color-blue-300: #2f5c9e;
+    --border-color-sky-200: #17506f;
+    --border-color-emerald-200: #1c5540;
+    --border-color-red-200: #6b2737;
+    --border-color-red-300: #8a3246;
+    --border-color-amber-200: #5f4818;
+    --border-color-amber-300: #7a5c1f;
+    --ring-color-gray-300: #3a4a66;
+    --ring-color-blue-100: #1e3a66;
+    --ring-color-blue-200: #254a80;
+    --ring-color-emerald-100: #15402f;
+    --ring-color-amber-100: #453412;
+    --ring-color-rose-100: #4c1d29;
+
+    --grafico-azul: #60a5fa;
+    --grafico-ambar: #fbbf24;
+    --grafico-teal: #2dd4bf;
+    --grafico-violeta: #a78bfa;
+    --grafico-rosa: #f472b6;
+    --grafico-verde: #a3e635;
+    --grafico-rojo: #fb7185;
+    --grafico-gris: #64748b;
+    --grafico-vacio: #2c3a52;
+    --grafico-separador: #151d2e;
+}
+
+/* Zonas que ya son oscuras en el modo claro (barra lateral, visor del escáner): su blanco sigue siendo blanco */
+.dark .tema-fijo {
+    --background-color-white: var(--color-white);
+}
+
+/* El borde que deja el foco de los botones (ring-offset) es blanco por defecto */
+@layer base {
+    .dark * {
+        --tw-ring-offset-color: #151d2e;
+    }
+}

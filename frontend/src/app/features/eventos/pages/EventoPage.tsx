@@ -36,6 +36,7 @@ import { getLocalesDeEvento, type LocalDeEvento } from "../../../services/rendic
 import { coloresEstadoEvento } from "../eventos.columns";
 import { nombreJornada } from "../utils/jornadaForm";
 import { fechaCortaConDia } from "../../../utils/zonaHoraria";
+import SiPuede from "../../../ui/navegacion/SiPuede";
 
 // Qué ventana está abierta: una sola a la vez
 type ModalEvento = "editar" | "agregar" | "entradas" | "boleteria" | "publicar" | "suspender" | "finalizar" | "cancelar" | "pendientes" | null;
@@ -50,6 +51,9 @@ const EventoPage = () => {
     const { idEvento } = useParams();
     const navigate = useNavigate();
     const { puede } = useAuth();
+    // No se pide lo que no puede ver: el servidor lo negaría y quedaría como acceso denegado en la auditoría
+    const veEntradas = puede("entradas.ver");
+    const veRendiciones = puede("rendiciones.ver");
     // Si el evento se acaba de crear y la imagen falló, el formulario de crear dejó el motivo acá
     const avisoImagen = (useLocation().state as { avisoImagen?: string } | null)?.avisoImagen;
 
@@ -72,15 +76,15 @@ const EventoPage = () => {
         const [eventoBuscado, revisionBuscada, lotesBuscados] = await Promise.all([
             getEvento(id),
             getRevisionPublicacion(id).catch(() => []),
-            getEntradasDeEvento(id).catch(() => []),
+            veEntradas ? getEntradasDeEvento(id).catch(() => []) : Promise.resolve([]),
         ]);
         // Un evento en Borrador no tiene tickets: no hay locales que consultar
-        const localesBuscados = eventoBuscado.estado === "Borrador" ? [] : await getLocalesDeEvento(id).catch(() => []);
+        const localesBuscados = eventoBuscado.estado === "Borrador" || !veRendiciones ? [] : await getLocalesDeEvento(id).catch(() => []);
         setEvento(eventoBuscado);
         setRevision(revisionBuscada);
         setLotes(lotesBuscados);
         setLocales(localesBuscados);
-    }, []);
+    }, [veEntradas, veRendiciones]);
 
     useEffect(() => {
         // Al cambiar de evento se arranca de cero: React reutiliza esta instancia entre rutas
@@ -186,7 +190,7 @@ const EventoPage = () => {
             {/* Misma caja y mismo título que EncabezadoPagina; en vez del ícono, la imagen del evento */}
             <ContenedorDatos className="gap-3 border border-slate-200 px-6 py-5">
                 <div className="flex flex-col gap-4 md:flex-row md:items-start">
-                    <MiniaturaImagenEvento idEvento={evento.id} bloqueado={finalizado} onCambio={setTieneImagen} />
+                    <MiniaturaImagenEvento idEvento={evento.id} bloqueado={finalizado || !puede("eventos.editar")} onCambio={setTieneImagen} />
 
                     <div className="flex min-w-0 flex-1 flex-col gap-1">
                         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Eventos</p>
@@ -210,9 +214,11 @@ const EventoPage = () => {
                         )}
                         {/* Editar va con los datos que modifica, separado de las acciones que cambian el estado */}
                         {!finalizado && (
-                            <Btn variant="outline" size="sm" className="mt-2 w-fit" onClick={() => setModal("editar")}>
-                                Editar datos
-                            </Btn>
+                            <SiPuede permiso="eventos.editar">
+                                <Btn variant="outline" size="sm" className="mt-2 w-fit" onClick={() => setModal("editar")}>
+                                    Editar datos
+                                </Btn>
+                            </SiPuede>
                         )}
                     </div>
 
@@ -223,25 +229,33 @@ const EventoPage = () => {
                     */}
                     <div className="flex flex-col gap-2 md:w-44">
                         {sePuedePublicar && (
-                            <Btn variant="success" size="sm" onClick={() => setModal("publicar")}>
-                                {evento.estado === "Borrador" ? "Publicar" : "Publicar jornadas"}
-                            </Btn>
+                            <SiPuede permiso="eventos.publicar">
+                                <Btn variant="success" size="sm" onClick={() => setModal("publicar")}>
+                                    {evento.estado === "Borrador" ? "Publicar" : "Publicar jornadas"}
+                                </Btn>
+                            </SiPuede>
                         )}
                         {evento.estado === "Activo" && hayActivas && (
-                            <Btn variant="warning" size="sm" onClick={() => setModal("suspender")}>
-                                Suspender
-                            </Btn>
+                            <SiPuede permiso="eventos.concluir">
+                                <Btn variant="warning" size="sm" onClick={() => setModal("suspender")}>
+                                    Suspender
+                                </Btn>
+                            </SiPuede>
                         )}
                         {evento.estado === "Activo" && (
                             // Si quedan jornadas sin cierre, en vez de intentar se le muestra cuáles son
-                            <Btn variant="secondary" size="sm" onClick={() => setModal(abiertas.length > 0 ? "pendientes" : "finalizar")}>
-                                Finalizar
-                            </Btn>
+                            <SiPuede permiso="eventos.concluir">
+                                <Btn variant="secondary" size="sm" onClick={() => setModal(abiertas.length > 0 ? "pendientes" : "finalizar")}>
+                                    Finalizar
+                                </Btn>
+                            </SiPuede>
                         )}
                         {evento.estado === "Activo" && cancelables.length > 0 && (
-                            <Btn variant="danger" size="sm" onClick={() => setModal("cancelar")}>
-                                Cancelar evento
-                            </Btn>
+                            <SiPuede permiso="eventos.concluir">
+                                <Btn variant="danger" size="sm" onClick={() => setModal("cancelar")}>
+                                    Cancelar evento
+                                </Btn>
+                            </SiPuede>
                         )}
                     </div>
                 </div>
@@ -260,12 +274,16 @@ const EventoPage = () => {
                     <div className="flex flex-wrap gap-2">
                         {conEntradas.length > 0 && (
                             <>
-                                <Btn variant="outline" size="sm" onClick={() => setModal("entradas")}>
-                                    + Lote de entradas
-                                </Btn>
-                                <Btn variant="outline" size="sm" onClick={() => setModal("boleteria")}>
-                                    Configurar boletería
-                                </Btn>
+                                <SiPuede permiso="entradas.crear">
+                                    <Btn variant="outline" size="sm" onClick={() => setModal("entradas")}>
+                                        + Lote de entradas
+                                    </Btn>
+                                </SiPuede>
+                                <SiPuede permiso="entradas.crear">
+                                    <Btn variant="outline" size="sm" onClick={() => setModal("boleteria")}>
+                                        Configurar boletería
+                                    </Btn>
+                                </SiPuede>
                             </>
                         )}
                         {/* Un evento en Borrador todavía no vendió nada */}
@@ -275,14 +293,18 @@ const EventoPage = () => {
                             </LinkBtn>
                         )}
                         {hayDevoluciones && (
-                            <LinkBtn to={RUTAS.eventos.reembolsos(evento.id)} variant="outline" size="sm">
-                                Reembolsos
-                            </LinkBtn>
+                            <SiPuede permiso="reembolsos.aprobar">
+                                <LinkBtn to={RUTAS.eventos.reembolsos(evento.id)} variant="outline" size="sm">
+                                    Reembolsos
+                                </LinkBtn>
+                            </SiPuede>
                         )}
                         {!finalizado && !todasSuspendidas && (
-                            <Btn size="sm" onClick={() => setModal("agregar")}>
-                                + Agregar jornadas
-                            </Btn>
+                            <SiPuede permiso="eventos.editar">
+                                <Btn size="sm" onClick={() => setModal("agregar")}>
+                                    + Agregar jornadas
+                                </Btn>
+                            </SiPuede>
                         )}
                     </div>
                 </div>
@@ -296,21 +318,23 @@ const EventoPage = () => {
                                 faltantes={faltantesPorId.get(jornada.id)}
                                 className="flex-1 rounded-b-none"
                             />
-                            <ResumenLotesJornada
-                                idEvento={evento.id}
-                                jornada={jornada}
-                                lotes={lotes.filter((l) => l.idJornada === jornada.id)}
-                            />
+                            <SiPuede permiso="entradas.ver">
+                                <ResumenLotesJornada
+                                    idEvento={evento.id}
+                                    jornada={jornada}
+                                    lotes={lotes.filter((l) => l.idJornada === jornada.id)}
+                                />
+                            </SiPuede>
                         </div>
                     ))}
                 </div>
             </ContenedorDatos>
 
             {/* ── PUNTOS DE VENTA: a quién se le entregaron tickets y qué falta rendir ── */}
-            {evento.estado !== "Borrador" && <PuntosVentaDelEvento idEvento={evento.id} locales={locales} />}
+            {evento.estado !== "Borrador" && puede("rendiciones.ver") && <PuntosVentaDelEvento idEvento={evento.id} locales={locales} />}
 
             {/* ── INFORMES: un evento en Borrador todavía no tiene nada que informar ── */}
-            {evento.estado !== "Borrador" && <InformesDelEvento idEvento={evento.id} />}
+            {evento.estado !== "Borrador" && puede("informes.ver") && <InformesDelEvento idEvento={evento.id} />}
 
             {/* ── VENTANAS ─────────────────────────────────────────────────── */}
             {/* El Modal no renderiza nada cerrado: cada vez que se abre, el formulario arranca con los datos actuales */}

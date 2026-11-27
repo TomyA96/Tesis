@@ -15,6 +15,8 @@ import { getEvento, type Evento } from "../../../services/eventosService";
 import { getEntradasDeEvento, type Entrada } from "../../../services/entradasService";
 import { getPuntosVenta, type PuntoVenta } from "../../../services/puntosVentaService";
 import { descargarComprobante, getEntregas, type Entrega } from "../../../services/entregasService";
+import { useAuth } from "../../../context/AuthContext";
+import SiPuede from "../../../ui/navegacion/SiPuede";
 
 /*
     Tickets físicos de un evento. Dos vistas en la misma pantalla:
@@ -34,6 +36,10 @@ const TicketsPage = () => {
     const [puntos, setPuntos] = useState<PuntoVenta[]>([]);
     const [entregas, setEntregas] = useState<Entrega[]>([]);
     const [error, setError] = useState("");
+    const { puede } = useAuth();
+    // Para entregar hace falta elegir el local: sin puntosVenta.ver no hay lista de dónde elegir
+    const vePuntos = puede("puntosVenta.ver");
+    const puedeEntregar = puede("tickets.asignar") && vePuntos;
 
     const cargar = useCallback(async (id: number) => {
         const [eventoBuscado, lotesBuscados, entregasBuscadas] = await Promise.all([
@@ -51,10 +57,11 @@ const TicketsPage = () => {
         setEvento(null);
         if (!idEvento) return;
         cargar(Number(idEvento)).catch(() => setError("No se pudo cargar el evento"));
+        if (!vePuntos) return;
         getPuntosVenta()
             .then(setPuntos)
             .catch(() => setError("No se pudieron cargar los puntos de venta"));
-    }, [idEvento, cargar]);
+    }, [idEvento, cargar, vePuntos]);
 
     const recargar = async () => {
         if (idEvento) await cargar(Number(idEvento));
@@ -93,9 +100,11 @@ const TicketsPage = () => {
                                 ← Entregar por cantidad
                             </LinkBtn>
                         )}
-                        <LinkBtn to={RUTAS.eventos.rendiciones(evento.id)} variant="outline" size="sm">
-                            Rendiciones
-                        </LinkBtn>
+                        <SiPuede permiso="rendiciones.ver">
+                            <LinkBtn to={RUTAS.eventos.rendiciones(evento.id)} variant="outline" size="sm">
+                                Rendiciones
+                            </LinkBtn>
+                        </SiPuede>
                     </>
                 }
             />
@@ -110,7 +119,12 @@ const TicketsPage = () => {
                 {lote && lote.esFisica && jornadaDelLote && (
                     <ListaTicketsLote lote={lote} jornada={jornadaDelLote} puntos={puntos} onCambio={recargar} />
                 )}
-                {!idLote && (
+                {!idLote && !puedeEntregar && (
+                    <p className="p-6 text-sm text-gray-500">
+                        Podés consultar las entregas realizadas. Para entregar tickets hacen falta los permisos de asignar tickets y de ver puntos de venta.
+                    </p>
+                )}
+                {!idLote && puedeEntregar && (
                     <EntregaPorCantidad
                         idEvento={evento.id}
                         jornadas={evento.jornadas}

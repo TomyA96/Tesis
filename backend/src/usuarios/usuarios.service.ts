@@ -4,8 +4,8 @@ import {  Prisma } from '@prisma/client';
 import { CreateUsuarioDto } from './dtos/create.usuario.dto';
 import { UpdateUsuarioDto } from './dtos/update.usuario.dto';
 import * as bcrypt from 'bcrypt'
-import { administradorActivo, bloquearAdministradores, exigirAdministradorParaBorrar, exigirOtroAdministrador } from './utils/administradores';
-import { permisosDelUsuario, validarPerfilesQueCambian, validarPuedeEditarUsuario } from './utils/delegacion';
+import { administradorActivo, bloquearAdministradores, exigirAdministradorParaBorrar, exigirAdministradorParaEditar, exigirOtroAdministrador } from './utils/administradores';
+import { permisosDelUsuario, validarPerfilesQueCambian, validarQueNoSumenTodosLosPermisos } from './utils/delegacion';
 import { cambioDeLista, describirCambios, detalleEdicion, registrarAuditoria, simple } from '../auditorias/registrar';
 
 
@@ -61,6 +61,7 @@ export class UsuariosService {
         const { idPerfiles, password, ...resto } = data
         await this.validarNombreDeUsuarioLibre(data.usuario);
         await validarPerfilesQueCambian(this.prisma, idUsuarioActual, { agregados: idPerfiles ?? [], quitados: [] });
+        await validarQueNoSumenTodosLosPermisos(this.prisma, idPerfiles ?? []);
         const hashPassword = await bcrypt.hash(password, 10)
 
         try {
@@ -103,8 +104,8 @@ export class UsuariosService {
                 if (!actual || actual.eliminado) {
                     throw new NotFoundException('Usuario no encontrado');
                 }
-                // Solo se edita a alguien que no tenga más permisos que uno (ver delegacion.ts)
-                await validarPuedeEditarUsuario(tx, idUsuarioActual, id);
+                // A un administrador solo lo edita otro administrador (ver administradores.ts)
+                await exigirAdministradorParaEditar(tx, idUsuarioActual, id);
                 if (data.usuario) {
                     await this.validarNombreDeUsuarioLibre(data.usuario, id);
                 }
@@ -115,6 +116,7 @@ export class UsuariosService {
                         agregados: idPerfiles.filter((idPerfil) => !anteriores.includes(idPerfil)),
                         quitados: anteriores.filter((idPerfil) => !idPerfiles.includes(idPerfil)),
                     });
+                    await validarQueNoSumenTodosLosPermisos(tx, idPerfiles);
                 }
                 /*
                     Si el cambio le saca al usuario la condición de administrador
@@ -200,13 +202,25 @@ export class UsuariosService {
             if (esAdministrador > 0) {
                 await exigirOtroAdministrador(tx, id);
             }
+            /*
+                Un usuario eliminado queda sin perfiles: así no quedan vínculos
+                que la pantalla no muestra y que impedirían borrar un perfil
+                que ya nadie usa. Cuáles tenía queda escrito en la auditoría.
+                (Va después de los controles de administrador, que los miran.)
+            */
+            const perfiles = (await tx.usuarioPerfil.findMany({ where: { idUsuario: id }, select: { perfil: { select: { nombre: true } } } }))
+                .map((up) => `"${up.perfil.nombre}"`);
+            await tx.usuarioPerfil.deleteMany({ where: { idUsuario: id } });
             const eliminado = await tx.usuario.update({
                 where: { id },
                 data: { eliminado: true },
             });
+            const detalleDePerfiles =
+                perfiles.length === 0 ? 'No tenía perfiles'
+                : `Tenía ${perfiles.length === 1 ? 'el perfil' : 'los perfiles'} ${perfiles.join(', ')}`;
             await registrarAuditoria(tx, {
                 codigo: 'usuarios.eliminar',
-                descripcion: `Eliminó el usuario ${usuario.usuario} (${usuario.nombre})`,
+                descripcion: `Eliminó el usuario ${usuario.usuario} (${usuario.nombre}). ${detalleDePerfiles}`,
                 tabla: 'Usuarios',
                 idRegistro: id,
             });

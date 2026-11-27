@@ -14,6 +14,8 @@ import FiltroProductos, {
 import { columnasProductos } from "../productos.columns";
 import { useState, useEffect, useMemo } from "react";
 import { getProductos, deleteProducto, type Producto } from "../../../services/productosService";
+import SiPuede from "../../../ui/navegacion/SiPuede";
+import { useAuth } from "../../../context/AuthContext";
 
 // ── TIPOS ────────────────────────────────────────────────────────────────────
 
@@ -21,6 +23,7 @@ type ModalProductos = "crearProducto" | "editarProducto" | "eliminarProducto" | 
 
 // ── COMPONENTE PRINCIPAL ─────────────────────────────────────────────────────
 const ProductosPage = () => {
+    const { puede } = useAuth();
     const [productos, setProductos] = useState<Producto[]>([]);
     const [productoSeleccionado, setProductoSeleccionado] = useState<Producto | null>(null);
     const [activarModal, setActivarModal] = useState<ModalProductos>(null);
@@ -56,7 +59,7 @@ const ProductosPage = () => {
                 icono={<PencilLine />}
                 seccion="Administración"
                 titulo="Productos"
-                acciones={<Btn onClick={() => setActivarModal("crearProducto")}>+ Agregar Producto</Btn>}
+                acciones={<SiPuede permiso="productos.crear"><Btn onClick={() => setActivarModal("crearProducto")}>+ Agregar Producto</Btn></SiPuede>}
             />
             <ContenedorDatos>
 
@@ -69,28 +72,32 @@ const ProductosPage = () => {
                 <GenericTable<Producto>
                     columns={columnasProductos}
                     data={productosFiltrados}
-                    actions={(row) => (
+                    actions={!puede("productos.editar") && !puede("productos.eliminar") ? undefined : (row) => (
                         <div className="grid grid-cols-2 gap-2">
-                            <Btn
-                                size="sm"
-                                variant="outline"
-                                onClick={() => {
-                                    setProductoSeleccionado(row);
-                                    setActivarModal("editarProducto");
-                                }}
-                            >
-                                Editar
-                            </Btn>
-                            <Btn
-                                size="sm"
-                                variant="danger"
-                                onClick={() => {
-                                    setProductoSeleccionado(row);
-                                    setActivarModal("eliminarProducto");
-                                }}
-                            >
-                                Eliminar
-                            </Btn>
+                            <SiPuede permiso="productos.editar">
+                                <Btn
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => {
+                                        setProductoSeleccionado(row);
+                                        setActivarModal("editarProducto");
+                                    }}
+                                >
+                                    Editar
+                                </Btn>
+                            </SiPuede>
+                            <SiPuede permiso="productos.eliminar">
+                                <Btn
+                                    size="sm"
+                                    variant="danger"
+                                    onClick={() => {
+                                        setProductoSeleccionado(row);
+                                        setActivarModal("eliminarProducto");
+                                    }}
+                                >
+                                    Eliminar
+                                </Btn>
+                            </SiPuede>
                         </div>
                     )}
                 />

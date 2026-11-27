@@ -1,7 +1,7 @@
 import { EstadoUsuario } from '@prisma/client';
 import { ArrayUnique, IsArray, IsEnum, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import { Transform } from 'class-transformer';
-import { EsId } from '../../utils/validaciones';
+import { EsId, NoSuperaBytesDeContrasena } from '../../utils/validaciones';
 import { limpiarTexto } from '../../utils/texto';
 
 /*
@@ -33,8 +33,11 @@ export class CreateUsuarioDto {
     @MaxLength(100, { message: 'El nombre completo no puede superar los 100 caracteres' })
     nombre!: string
 
+    // Se guarda tal cual se escribe (no se recorta). Los espacios entre palabras valen; solo espacios, no
     @IsString({ message: 'La contraseña tiene que ser texto' })
     @MinLength(6, { message: 'La contraseña debe tener al menos 6 caracteres' })
+    @NoSuperaBytesDeContrasena()
+    @Matches(/\S/, { message: 'La contraseña no puede ser solo espacios' })
     password!: string
 
     @IsOptional()

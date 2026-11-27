@@ -29,6 +29,8 @@ import { columnasGastos, columnasIngresos } from "../movimientos.columns";
 import { coloresEstadoEvento } from "../../eventos/eventos.columns";
 import { fechaArgentina } from "../../../utils/zonaHoraria";
 import { getProductos, getProductosEvento, type Producto } from "../../../services/productosService";
+import SiPuede from "../../../ui/navegacion/SiPuede";
+import { useAuth } from "../../../context/AuthContext";
 
 // ── UN SOLO TIPO DE MODAL ──────────────────────────────────────────────────────
 // En lugar de 4 estados separados, uno solo controla todos los modales.
@@ -45,6 +47,14 @@ type ModalAdministrar =
 
 // ── PÁGINA PRINCIPAL ───────────────────────────────────────────────────────────
 const AdministrarEventoPage = () => {
+    // Solo se pide y se muestra lo que el usuario puede ver
+    const { puede } = useAuth();
+    const veGastos = puede("gastos.ver");
+    const veIngresos = puede("ingresos.ver");
+    const veProductos = puede("productos.ver");
+    const veRubros = puede("rubros.ver");
+    const veProveedores = puede("proveedores.ver");
+    const veFuentes = puede("fuentes.ver");
     // El id llega por la URL: /eventos/:idEvento/administracion
     const { idEvento } = useParams();
     const id = Number(idEvento);
@@ -85,18 +95,18 @@ const AdministrarEventoPage = () => {
         getEvento(id)
             .then(setEvento)
             .catch(() => setError("No se pudo cargar el evento"));
-        cargarGastos();
-        cargarIngresos();
-        cargarProductosEvento();
-    }, [id]);
+        if (veGastos) cargarGastos();
+        if (veIngresos) cargarIngresos();
+        if (veProductos) cargarProductosEvento();
+    }, [id, veGastos, veIngresos, veProductos]);
 
     // Catálogos que usan los formularios de gasto e ingreso
     useEffect(() => {
-        getRubros().then(setRubros).catch(() => setError("No se pudieron cargar los rubros"));
-        getProveedores().then(setProveedores).catch(() => setError("No se pudieron cargar los proveedores"));
-        getFuentesIngreso().then(setFuentes).catch(() => setError("No se pudieron cargar las fuentes de ingreso"));
-        getProductos().then(setProductos).catch(() => setError("No se pudieron cargar los productos"));
-    }, []);
+        if (veRubros) getRubros().then(setRubros).catch(() => setError("No se pudieron cargar los rubros"));
+        if (veProveedores) getProveedores().then(setProveedores).catch(() => setError("No se pudieron cargar los proveedores"));
+        if (veFuentes) getFuentesIngreso().then(setFuentes).catch(() => setError("No se pudieron cargar las fuentes de ingreso"));
+        if (veProductos) getProductos().then(setProductos).catch(() => setError("No se pudieron cargar los productos"));
+    }, [veRubros, veProveedores, veFuentes, veProductos]);
 
     return (
         <main className="flex flex-col gap-6 px-6 pb-8">
@@ -187,90 +197,110 @@ const AdministrarEventoPage = () => {
                 <div className="flex flex-col gap-6 flex-1 min-w-0">
 
                     {/* GASTOS */}
-                    <ContenedorDatos>
-                        <Header
-                            titulo="Gastos"
-                            action={
-                                <Btn size="sm" variant="outline" onClick={() => setModalActivo("nuevoGasto")}>
-                                    + Gasto
-                                </Btn>
-                            }
-                        />
-                        <GenericTable<GastoEvento>
-                            columns={columnasGastos}
-                            data={gastos}
-                            actions={(row) => (
-                                <div className="flex gap-2">
-                                    <Btn variant="outline" size="sm" onClick={() => {
-                                        setGastoSeleccionado(row);
-                                        setModalActivo("editarGasto");
-                                    }}>
-                                        Modificar
-                                    </Btn>
-                                    <Btn variant="danger" size="sm" onClick={() => {
-                                        setGastoSeleccionado(row);
-                                        setModalActivo("eliminarGasto");
-                                    }}>
-                                        Eliminar
-                                    </Btn>
-                                </div>
-                            )}
-                        />
-                    </ContenedorDatos>
+                    <SiPuede permiso="gastos.ver">
+                        <ContenedorDatos>
+                            <Header
+                                titulo="Gastos"
+                                action={
+                                    <SiPuede permiso={["gastos.crear", "rubros.ver", "proveedores.ver"]}>
+                                        <Btn size="sm" variant="outline" onClick={() => setModalActivo("nuevoGasto")}>
+                                            + Gasto
+                                        </Btn>
+                                    </SiPuede>
+                                }
+                            />
+                            <GenericTable<GastoEvento>
+                                columns={columnasGastos}
+                                data={gastos}
+                                actions={!(puede("gastos.editar") && veRubros && veProveedores) && !puede("gastos.eliminar") ? undefined : (row) => (
+                                    <div className="flex gap-2">
+                                        <SiPuede permiso={["gastos.editar", "rubros.ver", "proveedores.ver"]}>
+                                            <Btn variant="outline" size="sm" onClick={() => {
+                                                setGastoSeleccionado(row);
+                                                setModalActivo("editarGasto");
+                                            }}>
+                                                Modificar
+                                            </Btn>
+                                        </SiPuede>
+                                        <SiPuede permiso="gastos.eliminar">
+                                            <Btn variant="danger" size="sm" onClick={() => {
+                                                setGastoSeleccionado(row);
+                                                setModalActivo("eliminarGasto");
+                                            }}>
+                                                Eliminar
+                                            </Btn>
+                                        </SiPuede>
+                                    </div>
+                                )}
+                            />
+                        </ContenedorDatos>
+                    </SiPuede>
 
                     {/* INGRESOS */}
-                    <ContenedorDatos>
-                        <Header
-                            titulo="Ingresos"
-                            action={
-                                <Btn size="sm" variant="outline" onClick={() => setModalActivo("nuevoIngreso")}>
-                                    + Ingreso
-                                </Btn>
-                            }
-                        />
-                        <GenericTable<IngresoEvento>
-                            columns={columnasIngresos}
-                            data={ingresos}
-                            actions={(row) => (
-                                <div className="flex gap-2">
-                                    <Btn variant="outline" size="sm" onClick={() => {
-                                        setIngresoSeleccionado(row);
-                                        setModalActivo("editarIngreso");
-                                    }}>
-                                        Modificar
-                                    </Btn>
-                                    <Btn variant="danger" size="sm" onClick={() => {
-                                        setIngresoSeleccionado(row);
-                                        setModalActivo("eliminarIngreso");
-                                    }}>
-                                        Eliminar
-                                    </Btn>
-                                </div>
-                            )}
-                        />
-                    </ContenedorDatos>
+                    <SiPuede permiso="ingresos.ver">
+                        <ContenedorDatos>
+                            <Header
+                                titulo="Ingresos"
+                                action={
+                                    <SiPuede permiso={["ingresos.crear", "rubros.ver", "fuentes.ver"]}>
+                                        <Btn size="sm" variant="outline" onClick={() => setModalActivo("nuevoIngreso")}>
+                                            + Ingreso
+                                        </Btn>
+                                    </SiPuede>
+                                }
+                            />
+                            <GenericTable<IngresoEvento>
+                                columns={columnasIngresos}
+                                data={ingresos}
+                                actions={!(puede("ingresos.editar") && veRubros && veFuentes) && !puede("ingresos.eliminar") ? undefined : (row) => (
+                                    <div className="flex gap-2">
+                                        <SiPuede permiso={["ingresos.editar", "rubros.ver", "fuentes.ver"]}>
+                                            <Btn variant="outline" size="sm" onClick={() => {
+                                                setIngresoSeleccionado(row);
+                                                setModalActivo("editarIngreso");
+                                            }}>
+                                                Modificar
+                                            </Btn>
+                                        </SiPuede>
+                                        <SiPuede permiso="ingresos.eliminar">
+                                            <Btn variant="danger" size="sm" onClick={() => {
+                                                setIngresoSeleccionado(row);
+                                                setModalActivo("eliminarIngreso");
+                                            }}>
+                                                Eliminar
+                                            </Btn>
+                                        </SiPuede>
+                                    </div>
+                                )}
+                            />
+                        </ContenedorDatos>
+                    </SiPuede>
 
                 </div>
 
                 {/* ── COLUMNA DERECHA: PRODUCTOS ────────────────────────────── */}
                 <div className="w-full lg:w-80">
-                    <ContenedorDatos>
-                        <Header
-                            titulo="Lista de Productos"
-                            action={
-                                <Btn
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() => setModalActivo("modificarLista")}
-                                >
-                                    Modificar lista
-                                </Btn>
-                            }
-                        />
-                        <div className="p-4">
-                            <ListarProductosEvento items={productosEvento} />
-                        </div>
-                    </ContenedorDatos>
+                    <SiPuede permiso="productos.ver">
+                        <ContenedorDatos>
+                            <Header
+                                titulo="Lista de Productos"
+                                action={
+                                    <SiPuede permiso="productos.asignar">
+                                        <Btn
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => setModalActivo("modificarLista")}
+                                        >
+                                            Modificar lista
+                                        </Btn>
+                                    </SiPuede>
+                                }
+                            />
+                            <div className="p-4">
+                                <ListarProductosEvento items={productosEvento} />
+                            </div>
+                        </ContenedorDatos>
+                    </SiPuede>
                 </div>
 
             </div>

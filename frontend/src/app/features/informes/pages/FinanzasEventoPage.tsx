@@ -20,7 +20,7 @@ type Linea = {
 };
 
 // Entradas y Buffet tienen el mismo color en todos los informes
-const COLORES_FIJOS: Record<string, string> = { "Venta de entradas": "#0D9488", Buffet: "#7C3AED" };
+const COLORES_FIJOS: Record<string, string> = { "Venta de entradas": "var(--grafico-teal)", Buffet: "var(--grafico-violeta)" };
 
 // Suma los montos por concepto, para las tortas
 const agrupar = (lineas: Linea[]) => {

@@ -27,9 +27,27 @@ export const administradorActivo = (excluirIdUsuario?: number): Prisma.UsuarioWh
     id: excluirIdUsuario === undefined ? undefined : { not: excluirIdUsuario },
 });
 
-// Tiene el perfil Administrador, esté activo o no (un admin bloqueado sigue siendo admin para quién lo puede borrar)
+// Tiene el perfil Administrador, esté activo o no (un admin bloqueado sigue siendo admin para quién lo puede tocar)
 export const tienePerfilAdministrador = async (db: Db, idUsuario: number) =>
     (await db.usuarioPerfil.count({ where: { idUsuario, perfil: { esAdministrador: true } } })) > 0;
+
+/*
+    A un administrador solo lo edita otro administrador (o él mismo, que lo
+    es). Sin esto, quien tiene usuarios.editar podía cambiarle la contraseña
+    o el nombre de usuario, entrar con esa cuenta y quedarse con todos los
+    permisos: una toma de cuenta.
+
+    A los demás usuarios los edita cualquiera con usuarios.editar, aunque
+    tengan permisos que él no tiene: el sistema es para un equipo reducido,
+    quien gestiona usuarios es de confianza y cada cambio queda en la
+    auditoría. Asignar o quitar perfiles sigue teniendo su propia regla (ver
+    delegacion.ts).
+*/
+export const exigirAdministradorParaEditar = async (db: Db, idUsuarioActual: number, idUsuario: number) => {
+    if ((await tienePerfilAdministrador(db, idUsuario)) && !(await tienePerfilAdministrador(db, idUsuarioActual))) {
+        throw new ForbiddenException('Solo otro administrador puede editar a un administrador');
+    }
+};
 
 /*
     A un administrador solo lo borra otro administrador. Quien tiene

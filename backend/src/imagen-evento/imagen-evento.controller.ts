@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Query, UploadedFile, UseGuards, UseInterceptors, NotFoundException } from '@nestjs/common';
 import { ImagenEventoService } from './imagen-evento.service';
 import { diskStorage } from 'multer';
 import { join, extname } from 'path';
@@ -48,8 +48,10 @@ export class ImagenEventoController {
     }
 
     @Get(':id')
-    findOne(@Param('id', ParseIdPipe) id: number) {
-        return this.imagenEventoService.findOne(id)
+    async findOne(@Param('id', ParseIdPipe) id: number) {
+        const imagen = await this.imagenEventoService.findOne(id);
+        if (!imagen) throw new NotFoundException('No existe la imagen');
+        return imagen;
     }
 
     @Permisos('eventos.editar')

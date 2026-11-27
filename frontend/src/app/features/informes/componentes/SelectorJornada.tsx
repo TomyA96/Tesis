@@ -23,7 +23,7 @@ const SelectorJornada = () => {
                     className={cn(
                         "rounded-full border px-3 py-1 text-sm font-semibold transition-colors",
                         idJornada === opcion.id
-                            ? "border-slate-900 bg-slate-900 text-white"
+                            ? "border-slate-900 bg-slate-900 text-white dark:border-blue-600 dark:bg-blue-600"
                             : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50",
                     )}
                 >

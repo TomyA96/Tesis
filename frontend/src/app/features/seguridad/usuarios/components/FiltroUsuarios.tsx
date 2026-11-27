@@ -49,13 +49,14 @@ const FiltroUsuarios = ({ filtros, onChange, perfiles }: FiltroUsuariosProps) =>
                     value={filtros.nombreUsuario}
                     onChange={(e) => onChange({...filtros, nombreUsuario: e.target.value})}
                 />  
-                <Select
+                {/* Sin la lista de perfiles (falta perfiles.ver) no se puede filtrar por perfil */}
+                {perfiles.length > 0 && <Select
                     label="Perfil"
                      className="min-w-40"
                     opciones={[{label: "Todos", value: 0} , ...perfiles.map((p) => ( {label: p.nombre, value: p.id}))]}
                     value={filtros.idPerfil}
                     onChange={(e) => onChange({ ...filtros, idPerfil: Number(e.target.value) })} 
-                />
+                />}
                 <Select
                     label="Estado"  
                     className="min-w-40"

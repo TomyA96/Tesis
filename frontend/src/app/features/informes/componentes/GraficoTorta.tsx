@@ -13,8 +13,8 @@ type GraficoTortaProps = {
     porción siempre es azul, la segunda ámbar, etc. Si hay más porciones que
     colores, las más chicas se juntan en "Otros".
 */
-const PALETA = ["#2563EB", "#D97706", "#0D9488", "#7C3AED", "#DB2777", "#65A30D"];
-const OTROS = "#94A3B8";
+const PALETA = ["var(--grafico-azul)", "var(--grafico-ambar)", "var(--grafico-teal)", "var(--grafico-violeta)", "var(--grafico-rosa)", "var(--grafico-verde)"];
+const OTROS = "var(--grafico-gris)";
 
 const formatoPorcentaje = (valor: number) => `${valor.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%`;
 
@@ -52,7 +52,7 @@ const GraficoTorta = ({ partes, formato, vacio = "Sin datos para mostrar", maxim
             const desde = (acumulado / total) * 100;
             acumulado += p.valor;
             const hasta = (acumulado / total) * 100;
-            return `${p.color} ${desde}% ${Math.max(hasta - separacion, desde)}%, #ffffff ${Math.max(hasta - separacion, desde)}% ${hasta}%`;
+            return `${p.color} ${desde}% ${Math.max(hasta - separacion, desde)}%, var(--grafico-separador) ${Math.max(hasta - separacion, desde)}% ${hasta}%`;
         })
         .join(", ");
 

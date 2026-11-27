@@ -42,12 +42,21 @@ export class JornadasService {
         return `la jornada ${j.nombre ? `"${j.nombre}" ` : ''}del ${fechaHora(j.fechaHoraInicio)} del evento "${evento?.nombre}"`;
     }
 
-    private auditar(db: Prisma.TransactionClient, codigo: CodigoAccion, idJornada: number, descripcion: string) {
+    private auditar(db: Prisma.TransactionClient, codigo: CodigoAccion, idJornada: number, descripcion: string | null) {
         return registrarAuditoria(db, { codigo, descripcion, tabla: 'Jornadas', idRegistro: idJornada });
     }
 
     async findOne(id: number) {
         const jornada = await this.prisma.jornada.findUnique({ where: { id } });
+        if (!jornada) {
+            throw new NotFoundException('No existe la jornada');
+        }
+        return jornada;
+    }
+
+    // Con el nombre de su evento: así la pantalla de Operaciones no tiene que pedir el evento entero
+    async findOneConEvento(id: number) {
+        const jornada = await this.prisma.jornada.findUnique({ where: { id }, include: { evento: { select: { nombre: true } } } });
         if (!jornada) {
             throw new NotFoundException('No existe la jornada');
         }

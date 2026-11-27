@@ -16,11 +16,12 @@ import {
     type Entrada,
 } from "../../../services/entradasService";
 import type { EstadoEvento } from "../../../services/eventosService";
-import { accionesDeEntradas, type AccionEntrada } from "../utils/accionesParaEntradas";
+import { accionesDeEntradas, PERMISO_DE_ACCION, type AccionEntrada } from "../utils/accionesParaEntradas";
 import { RUTAS } from "../../../constantes/Rutas";
 import { useAuth } from "../../../context/AuthContext";
 import LinkBtn from "../../../ui/componentes/LinkBtn";
 import { formatPrecio } from "../../../utils/formatoPrecio";
+import SiPuede from "../../../ui/navegacion/SiPuede";
 
 // Las acciones que no tienen vuelta atrás pasan por una confirmación
 type AccionConfirmable = "publicar" | "imprimir" | "anular";
@@ -130,12 +131,14 @@ const ListaEntradas = ({ entradas: todas, idEvento, idJornada, estadoEvento, cap
                     action={
                         <div className="flex gap-2">
                             {sePuedeCrear && (
-                                <Btn size="sm" onClick={() => {
-                                    setEntradaSeleccionada(undefined);
-                                    setModalAbierto(true);
-                                }}>
-                                    + Crear Entrada
-                                </Btn>
+                                <SiPuede permiso="entradas.crear">
+                                    <Btn size="sm" onClick={() => {
+                                        setEntradaSeleccionada(undefined);
+                                        setModalAbierto(true);
+                                    }}>
+                                        + Crear Entrada
+                                    </Btn>
+                                </SiPuede>
                             )}
                             {estadoEvento !== "Borrador" && puede("ventas.ver") &&
                                 <LinkBtn to={RUTAS.eventos.ventas(idEvento, idJornada)} variant="outline" size="sm" className="min-w-[110px]">Ver Ventas</LinkBtn>
@@ -178,7 +181,7 @@ const ListaEntradas = ({ entradas: todas, idEvento, idJornada, estadoEvento, cap
                             <LoteEntrada
                                 key={lote.id}
                                 entrada={lote}
-                                acciones={accionesDeEntradas(estadoEvento, lote)}
+                                acciones={accionesDeEntradas(estadoEvento, lote).filter((accion) => puede(PERMISO_DE_ACCION[accion]))}
                                 onAccion={(accion) => onAccion(lote, accion)}
                             />
                         ))}

@@ -19,10 +19,14 @@ import {
     type FuenteIngreso,
 } from "../../../services/fuentesIngresoService";
 import { getRubros, type Rubro } from "../../../services/rubrosService";
+import SiPuede from "../../../ui/navegacion/SiPuede";
+import { useAuth } from "../../../context/AuthContext";
 
 type ModalFuentes = "crearFuente" | "editarFuente" | "eliminarFuente" | null;
 
 const FuentesIngresoPage = () => {
+    const { puede } = useAuth();
+    const veRubros = puede("rubros.ver");
     const [fuentes, setFuentes] = useState<FuenteIngreso[]>([]);
     const [rubros, setRubros] = useState<Rubro[]>([]);
     const [fuenteSeleccionada, setFuenteSeleccionada] = useState<FuenteIngreso | null>(null);
@@ -44,10 +48,11 @@ const FuentesIngresoPage = () => {
     }, []);
 
     useEffect(() => {
+        if (!veRubros) return;
         getRubros()
             .then(setRubros)
             .catch(() => setError("No se pudieron cargar los rubros"));
-    }, []);
+    }, [veRubros]);
 
     // Una fuente le paga al evento: solo tienen sentido los rubros de Ingreso o Mixto
     const rubrosIngreso = useMemo(() => rubros.filter((rubro) => rubro.tipo !== "Gasto"), [rubros]);
@@ -63,7 +68,7 @@ const FuentesIngresoPage = () => {
                 icono={<PencilLine />}
                 seccion="Administración"
                 titulo="Fuentes de ingreso"
-                acciones={<Btn onClick={() => setActivarModal("crearFuente")}>+ Agregar Fuente</Btn>}
+                acciones={<SiPuede permiso={["fuentes.crear", "rubros.ver"]}><Btn onClick={() => setActivarModal("crearFuente")}>+ Agregar Fuente</Btn></SiPuede>}
             />
             <ContenedorDatos>
 
@@ -76,28 +81,32 @@ const FuentesIngresoPage = () => {
                 <GenericTable<FuenteIngreso>
                     columns={columnasFuentesIngreso}
                     data={fuentesFiltradas}
-                    actions={(row) => (
+                    actions={!(puede("fuentes.editar") && veRubros) && !puede("fuentes.eliminar") ? undefined : (row) => (
                         <div className="grid grid-cols-2 gap-2">
-                            <Btn
-                                size="sm"
-                                variant="outline"
-                                onClick={() => {
-                                    setFuenteSeleccionada(row);
-                                    setActivarModal("editarFuente");
-                                }}
-                            >
-                                Editar
-                            </Btn>
-                            <Btn
-                                size="sm"
-                                variant="danger"
-                                onClick={() => {
-                                    setFuenteSeleccionada(row);
-                                    setActivarModal("eliminarFuente");
-                                }}
-                            >
-                                Eliminar
-                            </Btn>
+                            <SiPuede permiso={["fuentes.editar", "rubros.ver"]}>
+                                <Btn
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => {
+                                        setFuenteSeleccionada(row);
+                                        setActivarModal("editarFuente");
+                                    }}
+                                >
+                                    Editar
+                                </Btn>
+                            </SiPuede>
+                            <SiPuede permiso="fuentes.eliminar">
+                                <Btn
+                                    size="sm"
+                                    variant="danger"
+                                    onClick={() => {
+                                        setFuenteSeleccionada(row);
+                                        setActivarModal("eliminarFuente");
+                                    }}
+                                >
+                                    Eliminar
+                                </Btn>
+                            </SiPuede>
                         </div>
                     )}
                 />

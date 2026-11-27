@@ -11,8 +11,8 @@ import SelectorJornada from "../componentes/SelectorJornada";
 import { combinarBuffet, jornadasElegidas, useInformeEvento } from "../informeEvento";
 import { formatPesosEnteros } from "../../../utils/formatoPrecio";
 
-const COLOR_COMIDA = "#D97706";
-const COLOR_BEBIDA = "#2563EB";
+const COLOR_COMIDA = "var(--grafico-ambar)";
+const COLOR_BEBIDA = "var(--grafico-azul)";
 // Cuántos productos entran en cada top; la lista completa está en las tablas de abajo
 const TOP = 5;
 

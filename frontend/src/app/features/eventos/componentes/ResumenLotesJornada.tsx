@@ -3,6 +3,7 @@ import { RUTAS } from "../../../constantes/Rutas";
 import { formatPrecio } from "../../../utils/formatoPrecio";
 import type { Entrada } from "../../../services/entradasService";
 import type { Jornada } from "../../../services/jornadasService";
+import SiPuede from "../../../ui/navegacion/SiPuede";
 
 /*
     Los lotes de una jornada en una línea cada uno, debajo de su tarjeta en
@@ -59,9 +60,11 @@ const ResumenLotesJornada = ({ idEvento, jornada, lotes: todos }: ResumenLotesJo
                 )}
             </div>
             {hayParaEntregar && (
-                <LinkBtn to={RUTAS.eventos.tickets(idEvento, { jornada: jornada.id })} variant="outline" size="sm" className="mt-1 w-fit">
-                    Entregar tickets
-                </LinkBtn>
+                <SiPuede permiso={["tickets.ver", "tickets.asignar"]}>
+                    <LinkBtn to={RUTAS.eventos.tickets(idEvento, { jornada: jornada.id })} variant="outline" size="sm" className="mt-1 w-fit">
+                        Entregar tickets
+                    </LinkBtn>
+                </SiPuede>
             )}
         </div>
     );

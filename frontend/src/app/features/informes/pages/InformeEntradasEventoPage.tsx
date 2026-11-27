@@ -71,9 +71,9 @@ const InformeEntradasEventoPage = () => {
                         centroLabel="Ocupación"
                         centroValor={formatoPorcentaje(ocupacion)}
                         partes={[
-                            { nombre: "Ingresaron", valor: e.asistentes, color: "#2563EB" },
-                            { nombre: "Vendidas sin usar", valor: e.vendidasSinUsar, color: "#D97706" },
-                            { nombre: "Lugares libres", valor: libres, color: "#E2E8F0" },
+                            { nombre: "Ingresaron", valor: e.asistentes, color: "var(--grafico-azul)" },
+                            { nombre: "Vendidas sin usar", valor: e.vendidasSinUsar, color: "var(--grafico-ambar)" },
+                            { nombre: "Lugares libres", valor: libres, color: "var(--grafico-vacio)" },
                         ]}
                     />
                 </ChartCard>

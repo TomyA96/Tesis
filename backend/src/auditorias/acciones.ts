@@ -28,6 +28,8 @@ export const ACCIONES = {
     'usuarios.crear': accion('Crear usuario', 'Seguridad'),
     'usuarios.editar': accion('Editar usuario', 'Seguridad'),
     'usuarios.eliminar': accion('Eliminar usuario', 'Seguridad'),
+    // Asignar y quitar perfil ya no se registran por separado (los perfiles se cambian al editar el
+    // usuario). Los dos códigos quedan para que los registros viejos sigan mostrando nombre y área
     'usuarios.asignarPerfil': accion('Asignar perfil', 'Seguridad'),
     'usuarios.quitarPerfil': accion('Quitar perfil', 'Seguridad'),
     'perfiles.crear': accion('Crear perfil', 'Seguridad'),
@@ -61,6 +63,7 @@ export const ACCIONES = {
     'entradas.anular': accion('Anular lote de entradas', 'Eventos'),
     'entradas.imprimir': accion('Imprimir lote de entradas', 'Eventos'),
     'entradas.configurarBoleteria': accion('Configurar boletería', 'Eventos'),
+    'tickets.quitarAsignacion': accion('Quitar asignación de tickets', 'Eventos'),
     'tickets.anular': accion('Anular tickets', 'Eventos'),
 
     // Gastos e ingresos, rendiciones, devoluciones y reenvío de entradas
@@ -80,6 +83,7 @@ export const ACCIONES = {
     'productos.crear': accion('Crear producto', 'Administración'),
     'productos.editar': accion('Editar producto', 'Administración'),
     'productos.eliminar': accion('Eliminar producto', 'Administración'),
+    'productos.armarLista': accion('Armar lista de productos', 'Administración'),
     'rubros.crear': accion('Crear rubro', 'Administración'),
     'rubros.editar': accion('Editar rubro', 'Administración'),
     'rubros.eliminar': accion('Eliminar rubro', 'Administración'),

@@ -196,7 +196,7 @@ export class MovimientoFinancieroService {
         return `el ${m.tipoMovimiento.toLowerCase()} de ${plata(m.monto)} del ${dia(m.fecha)} (${quien}, rubro "${n.rubro}") del evento "${n.evento}"`;
     }
 
-    private auditar(tx: Prisma.TransactionClient, codigo: CodigoAccion, m: MovimientoFinanciero, descripcion: string) {
+    private auditar(tx: Prisma.TransactionClient, codigo: CodigoAccion, m: MovimientoFinanciero, descripcion: string | null) {
         return registrarAuditoria(tx, { codigo, descripcion, tabla: 'MovimientosFinancieros', idRegistro: m.id });
     }
 

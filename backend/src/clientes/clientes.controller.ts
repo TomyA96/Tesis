@@ -1,4 +1,4 @@
-import { Controller, Get, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, UseGuards, NotFoundException } from '@nestjs/common';
 import { ClientesService } from './clientes.service';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
@@ -22,7 +22,9 @@ export class ClientesController {
     }
 
     @Get(':id')
-    findOne(@Param('id', ParseIdPipe) id: number) {
-        return this.clientesService.findOne(id)
+    async findOne(@Param('id', ParseIdPipe) id: number) {
+        const cliente = await this.clientesService.findOne(id);
+        if (!cliente) throw new NotFoundException('No existe el cliente');
+        return cliente;
     }
 }

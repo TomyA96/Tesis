@@ -201,7 +201,7 @@ export class EventosService {
         });
     }
 
-    private auditar(tx: Prisma.TransactionClient, codigo: CodigoAccion, idEvento: number, descripcion: string) {
+    private auditar(tx: Prisma.TransactionClient, codigo: CodigoAccion, idEvento: number, descripcion: string | null) {
         return registrarAuditoria(tx, { codigo, descripcion, tabla: 'Eventos', idRegistro: idEvento });
     }
 

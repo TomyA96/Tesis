@@ -7,7 +7,7 @@ import { createUsuario } from "../../../../services/usuariosService";
 import { useState } from "react";
 import type { Perfil } from "../../../../services/perfilesService";
 import SelectorPerfiles from "../components/SelectorPerfiles";
-import { normalizarUsuario, validarNombreCompleto, validarUsuario } from "../utils/usuarioForm";
+import { MAX_CONTRASENA, normalizarUsuario, validarNombreCompleto, validarUsuario } from "../utils/usuarioForm";
 
 type CreateUsuarioFormProps = {
     onCreated: () => void;
@@ -78,6 +78,7 @@ const CrearUsuarioForm = ({ onCreated, perfiles }: CreateUsuarioFormProps) => {
                 label="Contraseña" 
                 name="password" 
                 type="password" 
+                maxLength={MAX_CONTRASENA}
                 placeholder="Introduzca la contraseña" 
                 required 
                 value={password}
@@ -87,6 +88,7 @@ const CrearUsuarioForm = ({ onCreated, perfiles }: CreateUsuarioFormProps) => {
                 label="Confirmar Contraseña" 
                 name="confirmPassword" 
                 type="password" 
+                maxLength={MAX_CONTRASENA}
                 placeholder="Confirme la contraseña" 
                 required 
                 value={confirmPassword}

@@ -2,11 +2,13 @@ import { Injectable, ConflictException, BadRequestException, NotFoundException }
 
 // El perfil Administrador es del sistema: siempre tiene todos los permisos
 const PERFIL_DEL_SISTEMA = 'El perfil Administrador es del sistema: no se puede modificar ni eliminar';
+const PERFIL_EN_USO = 'No se puede eliminar: el perfil tiene usuarios asignados';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreatePerfilDto } from './dtos/create.perfil.dto';
 import { UpdatePerfilDto } from './dtos/update.perfil.dto';
 import {  Prisma } from '@prisma/client';
 import { mismoNombre } from '../utils/texto';
+import { sonTodosLosPermisos, validarQueNadieJunteTodosLosPermisos } from '../usuarios/utils/delegacion';
 import { bloquear } from '../utils/bloqueo';
 import { cambioDeLista, describirCambios, detalleEdicion, registrarAuditoria } from '../auditorias/registrar';
 
@@ -45,6 +47,18 @@ export class PerfilesService {
         }
     }
 
+    /*
+        Un perfil común no puede tener todos los permisos: sería una copia del
+        Administrador sin sus protecciones (a ese solo lo asigna un
+        administrador y no se puede modificar). Se revisa al crear y al editar,
+        para que no se llegue agregando después el que faltaba.
+    */
+    private async validarNoTieneTodosLosPermisos(db: Prisma.TransactionClient, ids: number[]) {
+        if (await sonTodosLosPermisos(db, ids)) {
+            throw new ConflictException('Un perfil no puede tener todos los permisos: para eso está el perfil Administrador');
+        }
+    }
+
     async createPerfil(data: CreatePerfilDto)  {
         //separo los datos
         const {idsPermisos, ...datosPerfil} = data
@@ -54,6 +68,7 @@ export class PerfilesService {
             // El nombre se revisa adentro, con candado: dos altas al mismo tiempo no crean "Cajero" y "cajero" (ver utils/bloqueo.ts)
             await bloquear(tx, 'perfiles');
             await this.validarNombreDisponible(data.nombre, undefined, tx);
+            await this.validarNoTieneTodosLosPermisos(tx, idsPermisos);
             //creo el perfil
             const perfil = await tx.perfil.create({data: datosPerfil})
             //creo la convinacion con los permisos para el perfil
@@ -110,6 +125,8 @@ export class PerfilesService {
                 });
                 const perfil = await tx.perfil.update({where: {id}, data: datosPerfil})
                 if (idsPermisos){
+                    await this.validarNoTieneTodosLosPermisos(tx, idsPermisos);
+                    await validarQueNadieJunteTodosLosPermisos(tx, id, idsPermisos);
                     await tx.permisoPerfil.deleteMany({where: {idPerfil: id}})
                     await tx.permisoPerfil.createMany({
                         data: idsPermisos.map(idPermiso => ({
@@ -148,7 +165,7 @@ export class PerfilesService {
 
         const getUsuarioPerfil = await this.prisma.usuarioPerfil.count({where: {idPerfil: id}})
         if (getUsuarioPerfil !== 0) {
-            throw new ConflictException('No se puede eliminar: el perfil tiene usuarios asignados');
+            throw new ConflictException(PERFIL_EN_USO);
         }
         try{
             return await this.prisma.$transaction(async (tx) => {
@@ -167,6 +184,11 @@ export class PerfilesService {
         catch (err) {
             if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') {
                 throw new NotFoundException('No existe el perfil');
+            }
+            // Alguien se lo asignó a un usuario justo después del control de arriba: la base no deja
+            // borrarlo (y como es una transacción, tampoco se borran sus permisos)
+            if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2003') {
+                throw new ConflictException(PERFIL_EN_USO);
             }
             throw err;
         }}

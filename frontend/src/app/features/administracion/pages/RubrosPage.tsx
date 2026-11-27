@@ -14,6 +14,8 @@ import FiltroRubros, {
 import { columnasRubros } from "../rubros.columns";
 import { useState, useEffect, useMemo } from "react";
 import { getRubros, deleteRubro, type Rubro } from "../../../services/rubrosService";
+import SiPuede from "../../../ui/navegacion/SiPuede";
+import { useAuth } from "../../../context/AuthContext";
 
 // ── TIPOS ────────────────────────────────────────────────────────────────────
 
@@ -21,6 +23,7 @@ type ModalRubros = "crearRubro" | "editarRubro" | "eliminarRubro" | null;
 
 // ── COMPONENTE PRINCIPAL ─────────────────────────────────────────────────────
 const RubrosPage = () => {
+    const { puede } = useAuth();
     const [rubros, setRubros] = useState<Rubro[]>([]);
     const [rubroSeleccionado, setRubroSeleccionado] = useState<Rubro | null>(null);
     const [activarModal, setActivarModal] = useState<ModalRubros>(null);
@@ -57,7 +60,7 @@ const RubrosPage = () => {
                 icono={<PencilLine />}
                 seccion="Administración"
                 titulo="Rubros"
-                acciones={<Btn onClick={() => setActivarModal("crearRubro")}>+ Crear Rubro</Btn>}
+                acciones={<SiPuede permiso="rubros.crear"><Btn onClick={() => setActivarModal("crearRubro")}>+ Crear Rubro</Btn></SiPuede>}
             />
             <ContenedorDatos>
 
@@ -70,28 +73,32 @@ const RubrosPage = () => {
                 <GenericTable<Rubro>
                     columns={columnasRubros}
                     data={rubrosFiltrados}
-                    actions={(row) => (
+                    actions={!puede("rubros.editar") && !puede("rubros.eliminar") ? undefined : (row) => (
                         <div className="grid grid-cols-2 gap-2">
-                            <Btn
-                                size="sm"
-                                variant="outline"
-                                onClick={() => {
-                                    setRubroSeleccionado(row);
-                                    setActivarModal("editarRubro");
-                                }}
-                            >
-                                Editar
-                            </Btn>
-                            <Btn
-                                size="sm"
-                                variant="danger"
-                                onClick={() => {
-                                    setRubroSeleccionado(row);
-                                    setActivarModal("eliminarRubro");
-                                }}
-                            >
-                                Eliminar
-                            </Btn>
+                            <SiPuede permiso="rubros.editar">
+                                <Btn
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => {
+                                        setRubroSeleccionado(row);
+                                        setActivarModal("editarRubro");
+                                    }}
+                                >
+                                    Editar
+                                </Btn>
+                            </SiPuede>
+                            <SiPuede permiso="rubros.eliminar">
+                                <Btn
+                                    size="sm"
+                                    variant="danger"
+                                    onClick={() => {
+                                        setRubroSeleccionado(row);
+                                        setActivarModal("eliminarRubro");
+                                    }}
+                                >
+                                    Eliminar
+                                </Btn>
+                            </SiPuede>
                         </div>
                     )}
                 />

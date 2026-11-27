@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AsignarProductosDto } from './dtos/asignar.productos.dto';
+import { cambioDeLista, registrarAuditoria } from '../auditorias/registrar';
 
 @Injectable()
 export class ProductoEventoService {
@@ -83,6 +84,19 @@ export class ProductoEventoService {
             await tx.productoEvento.deleteMany({ where: { idEvento, idProducto: { in: idsQuitados } } });
             await tx.productoEvento.createMany({
                 data: idsAgregados.map((idProducto) => ({ idProducto, idEvento })),
+            });
+
+            // Guardar la misma lista que ya estaba no cambia nada: no se registra
+            if (idsAgregados.length === 0 && idsQuitados.length === 0) return;
+            const nombres = async (ids: number[]) =>
+                (await tx.producto.findMany({ where: { id: { in: ids } }, select: { nombre: true }, orderBy: { nombre: 'asc' } }))
+                    .map((p) => p.nombre);
+            await registrarAuditoria(tx, {
+                codigo: 'productos.armarLista',
+                descripcion: `Cambió la lista de productos del evento "${evento.nombre}". ` +
+                    cambioDeLista('Productos', await nombres(idsQuitados), await nombres(idsAgregados)),
+                tabla: 'Eventos',
+                idRegistro: idEvento,
             });
         });
 

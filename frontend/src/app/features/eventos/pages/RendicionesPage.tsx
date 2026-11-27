@@ -12,6 +12,8 @@ import { RUTAS } from "../../../constantes/Rutas";
 import { formatPrecio } from "../../../utils/formatoPrecio";
 import { getEvento, type Evento } from "../../../services/eventosService";
 import { getLocalesDeEvento, getRendiciones, type LocalDeEvento, type Rendicion } from "../../../services/rendicionesService";
+import SiPuede from "../../../ui/navegacion/SiPuede";
+import { useAuth } from "../../../context/AuthContext";
 
 /*
     Rendición de cuentas con los puntos de venta de un evento: a la
@@ -21,6 +23,7 @@ import { getLocalesDeEvento, getRendiciones, type LocalDeEvento, type Rendicion 
     llegar desde el botón "Rendir" del evento.
 */
 const RendicionesPage = () => {
+    const { puede } = useAuth();
     const { idEvento } = useParams();
     const [params, setParams] = useSearchParams();
     const idLocal = Number(params.get("local")) || null;
@@ -82,9 +85,11 @@ const RendicionesPage = () => {
                 seccion="Eventos"
                 titulo="Rendiciones"
                 acciones={
-                    <LinkBtn to={RUTAS.eventos.tickets(evento.id)} variant="outline" size="sm">
-                        Entregar tickets
-                    </LinkBtn>
+                    <SiPuede permiso={["tickets.ver", "entradas.ver", "tickets.asignar"]}>
+                        <LinkBtn to={RUTAS.eventos.tickets(evento.id)} variant="outline" size="sm">
+                            Entregar tickets
+                        </LinkBtn>
+                    </SiPuede>
                 }
             />
             <ContenedorDatos>
@@ -133,16 +138,21 @@ const RendicionesPage = () => {
                                     <h2 className="border-b border-gray-100 px-6 py-4 font-semibold text-gray-900">
                                         Rendición de {local.puntoVenta.nombre}
                                     </h2>
-                                    <PanelRendicion
-                                        key={`${local.puntoVenta.id}-${version}`}
-                                        idEvento={evento.id}
-                                        puntoVenta={local.puntoVenta}
-                                        onRegistrada={async () => {
-                                            await cargar(evento.id);
-                                            setVersion((v) => v + 1);
-                                            setAviso(`Se registró la rendición de ${local.puntoVenta.nombre}`);
-                                        }}
-                                    />
+                                    {!puede("rendiciones.registrar") && (
+                                        <p className="text-sm text-gray-500">No tenés permiso para registrar rendiciones. Abajo está el historial.</p>
+                                    )}
+                                    <SiPuede permiso="rendiciones.registrar">
+                                        <PanelRendicion
+                                            key={`${local.puntoVenta.id}-${version}`}
+                                            idEvento={evento.id}
+                                            puntoVenta={local.puntoVenta}
+                                            onRegistrada={async () => {
+                                                await cargar(evento.id);
+                                                setVersion((v) => v + 1);
+                                                setAviso(`Se registró la rendición de ${local.puntoVenta.nombre}`);
+                                            }}
+                                        />
+                                    </SiPuede>
                                 </>
                             ) : (
                                 <p className="p-6 text-sm text-gray-400">Elegí un punto de venta para armar su rendición</p>

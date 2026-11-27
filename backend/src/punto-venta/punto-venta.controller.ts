@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Param, Body, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Param, Body, UseGuards, NotFoundException } from '@nestjs/common';
 import { PuntoVentaService } from './punto-venta.service';
 import { CreatePuntoVentaDto } from './dtos/create.punto-venta.dto';
 import { UpdatePuntoVentaDto } from './dtos/update.punto-venta.dto';
@@ -20,8 +20,10 @@ export class PuntoVentaController {
 
     @Permisos('puntosVenta.ver')
     @Get(':id')
-    findOne(@Param('id', ParseIdPipe) id: number) {
-        return this.puntoVentaService.findOne(id);
+    async findOne(@Param('id', ParseIdPipe) id: number) {
+        const puntoVenta = await this.puntoVentaService.findOne(id);
+        if (!puntoVenta) throw new NotFoundException('No existe el punto de venta');
+        return puntoVenta;
     }
 
     @Permisos('puntosVenta.crear')

@@ -7,7 +7,8 @@ type Db = Prisma.TransactionClient;
 
 export type DatosAuditoria = {
     codigo: CodigoAccion;
-    descripcion: string;
+    // null: una edición que no cambió nada (ver detalleEdicion). No se registra
+    descripcion: string | null;
     tabla?: TablaSistema;
     idRegistro?: number;
     exito?: boolean;
@@ -30,7 +31,8 @@ const logger = new Logger('Auditoria');
     utils/contexto-solicitud.ts), así los servicios no tienen que recibir
     el usuario solo para esto.
 */
-export const registrarAuditoria = (db: Db, datos: DatosAuditoria) => {
+export const registrarAuditoria = async (db: Db, datos: DatosAuditoria) => {
+    if (datos.descripcion === null) return null;
     const contexto = contextoSolicitud();
     const idUsuario = datos.idUsuario !== undefined ? datos.idUsuario : (contexto?.idUsuario ?? null);
     if (idUsuario === null && datos.codigo !== 'sesion.ingresoFallido') {
@@ -94,8 +96,12 @@ export const fechaHora: Formato = (valor) =>
 
 export const simple: Formato = (valor) => (valor === null || valor === undefined ? '(vacío)' : comoTexto(valor));
 
-const comparable = (valor: unknown) =>
-    valor instanceof Date ? valor.getTime() : valor !== null && typeof valor === 'object' ? (valor as { toString(): string }).toString() : valor;
+// Un campo vacío es lo mismo guardado como null o como "": pasar de uno a otro no es un cambio
+const comparable = (valor: unknown) => {
+    if (valor === '') return null;
+    if (valor instanceof Date) return valor.getTime();
+    return valor !== null && typeof valor === 'object' ? (valor as { toString(): string }).toString() : valor;
+};
 
 export const describirCambios = (antes: object, nuevos: object, campos: Campos): string[] => {
     const a = antes as Record<string, unknown>;
@@ -138,6 +144,6 @@ export const cambioDeLista = (etiqueta: string, antes: string[], despues: string
     return `${etiqueta}: ${partes.join('; ')}`;
 };
 
-// "Editó X: cambio 1; cambio 2" o "Editó X sin cambios" (se guardó lo mismo que había)
+// "Editó X. cambio 1; cambio 2", o null si se guardó lo mismo que había: eso no se registra
 export const detalleEdicion = (que: string, cambios: string[]) =>
-    cambios.length > 0 ? `Editó ${que}. ${cambios.join('; ')}` : `Editó ${que} sin cambios`;
+    cambios.length > 0 ? `Editó ${que}. ${cambios.join('; ')}` : null;

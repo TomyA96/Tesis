@@ -26,8 +26,8 @@ const CrearPerfilForm = ({ permisos, onCancel, onCreated }: CrearPerfilFormProps
     const onSubmit = async (e: FormEvent) => {
         e.preventDefault();
         
-        if (nombre.length < 3){
-            setError("Ingrese un nombre valido")
+        if (nombre.trim().length < 3){
+            setError("Ingresá un nombre de al menos 3 caracteres")
             return;
         }
         if (permisosSeleccionados.length < 1){
@@ -38,7 +38,7 @@ const CrearPerfilForm = ({ permisos, onCancel, onCreated }: CrearPerfilFormProps
             await createPerfil({nombre, descripcion, idsPermisos: permisosSeleccionados})
             onCreated(); 
         } catch (err){
-            setError(err instanceof Error ? err.message : "Error al crear el usuario");
+            setError(err instanceof Error ? err.message : "No se pudo crear el perfil");
         }
     }
     // Sin catálogo de permisos no tiene sentido mostrar el formulario

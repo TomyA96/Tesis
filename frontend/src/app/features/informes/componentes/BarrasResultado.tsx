@@ -17,8 +17,8 @@ type BarrasResultadoProps = {
     peores?: number;
 };
 
-const COLOR_GANO = "#2563EB";
-const COLOR_PERDIO = "#E11D48";
+const COLOR_GANO = "var(--grafico-azul)";
+const COLOR_PERDIO = "var(--grafico-rojo)";
 
 const formatoPorcentaje = (valor: number) => `${valor.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%`;
 

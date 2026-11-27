@@ -10,6 +10,13 @@ type Tx = Prisma.TransactionClient;
 // Elige singular o plural según la cantidad: "1 está asignado" / "3 están asignados"
 const segun = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
+// Los números de unos tickets para el detalle de la auditoría: hasta 30 y "y N más"
+const listarNumeros = (tickets: { numero: string }[]) => {
+    // El número es texto: se ordena como número ("2" antes que "10")
+    const numeros = tickets.map((t) => t.numero).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    return numeros.slice(0, 30).join(', ') + (numeros.length > 30 ? ` y ${numeros.length - 30} más` : '');
+};
+
 // Por qué un ticket en cada estado no se puede anular (los anulables son Disponible e Impreso)
 const MOTIVO_NO_ANULABLE: Partial<Record<EstadoTicket, (n: number) => string>> = {
     Reservado: (n) => `${segun(n, 'está en una compra', 'están en compras')} esperando el pago; probá de nuevo en unos minutos`,
@@ -159,11 +166,41 @@ export class TicketEventoService {
                 );
             }
 
+            // Para la auditoría: en qué local estaba cada uno se lee ANTES, porque al quitarlo ese dato se borra
+            const quitados = await tx.ticketEvento.findMany({
+                where: { id: { in: tickets.map((t) => t.id) } },
+                select: {
+                    numero: true,
+                    idEntrada: true,
+                    idPuntoVenta: true,
+                    puntoVenta: { select: { nombre: true } },
+                    entrada: { select: { descripcion: true, esFisica: true, idJornada: true } },
+                },
+            });
+
             const { count } = await tx.ticketEvento.updateMany({
                 where: { id: { in: tickets.map((t) => t.id) }, estado: 'Asignado' },
                 data: { estado: 'Impreso', idPuntoVenta: null, idEntrega: null },
             });
             this.verificarCantidad(count, tickets.length);
+
+            // Un registro por cada lote y punto de venta: así se ve a quién se le sacó cada número
+            const grupos = new Map<string, typeof quitados>();
+            for (const t of quitados) {
+                const clave = `${t.idEntrada}-${t.idPuntoVenta}`;
+                grupos.set(clave, [...(grupos.get(clave) ?? []), t]);
+            }
+            for (const grupo of grupos.values()) {
+                const [primero] = grupo;
+                await registrarAuditoria(tx, {
+                    codigo: 'tickets.quitarAsignacion',
+                    // describirLote empieza con "el lote...": la "d" de adelante arma "del lote..."
+                    descripcion: `Le quitó a "${primero.puntoVenta?.nombre}" ${grupo.length} ticket(s) ` +
+                        `d${await describirLote(tx, primero.entrada)}: ${listarNumeros(grupo)}`,
+                    tabla: 'Entradas',
+                    idRegistro: primero.idEntrada,
+                });
+            }
             return { actualizados: count };
         });
     }
@@ -206,12 +243,9 @@ export class TicketEventoService {
             });
             for (const idEntrada of new Set(anulados.map((t) => t.idEntrada))) {
                 const delLote = anulados.filter((t) => t.idEntrada === idEntrada);
-                // El número es texto: se ordena como número ("2" antes que "10")
-                const numeros = delLote.map((t) => t.numero).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
                 await registrarAuditoria(tx, {
                     codigo: 'tickets.anular',
-                    descripcion: `Anuló ${numeros.length} ticket(s) de ${await describirLote(tx, delLote[0].entrada)}: ` +
-                        numeros.slice(0, 30).join(', ') + (numeros.length > 30 ? ` y ${numeros.length - 30} más` : ''),
+                    descripcion: `Anuló ${delLote.length} ticket(s) d${await describirLote(tx, delLote[0].entrada)}: ${listarNumeros(delLote)}`,
                     tabla: 'Entradas',
                     idRegistro: idEntrada,
                 });

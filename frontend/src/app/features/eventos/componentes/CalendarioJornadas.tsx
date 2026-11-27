@@ -44,7 +44,7 @@ const CalendarioJornadas = ({ seleccionados, diasCargados, onChange }: Calendari
 
 const ESTILO_CALENDARIO = {
     "--rdp-accent-color": "#2563eb", // blue-600, el de los botones
-    "--rdp-accent-background-color": "#eff6ff", // blue-50
+    "--rdp-accent-background-color": "var(--calendario-seleccion)", // blue-50 en claro (ver index.css)
     "--rdp-day-height": "38px",
     "--rdp-day-width": "38px",
     "--rdp-day_button-height": "36px",

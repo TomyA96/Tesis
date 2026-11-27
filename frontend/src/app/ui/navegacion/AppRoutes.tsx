@@ -79,19 +79,19 @@ const AppRoutes = () => {
                         <Route path="auditorias" element={<AuditoriasPage />} />
                     </Route>
                     <Route path="eventos">
-                        <Route index element={<EventosHomePage />}/>
-                        <Route path="crear" element={<EventoPage/> } />
-                        <Route path="puntos-venta" element={<PuntosVentaPage />} />
-                        <Route path=":idEvento" element={<EventoPage/>} />
-                        <Route path=":idEvento/jornadas/:idJornada" element={<JornadaPage/>} />
-                        <Route path=":idEvento/jornadas/:idJornada/ventas" element={<VentasPage/>} />
-                        <Route path=":idEvento/ordenes" element={<OrdenesOnlinePage />} />
-                        <Route path=":idEvento/tickets" element={<TicketsPage />} />
-                        <Route path=":idEvento/rendiciones" element={<RendicionesPage />} />
-                        <Route path=":idEvento/reembolsos" element={<ReembolsosPage />} />
-                        <Route path=":idEvento/administracion" element={<AdministrarEventoPage />} />
+                        <Route index element={<RequierePermiso permiso="eventos.ver"><EventosHomePage /></RequierePermiso>}/>
+                        <Route path="crear" element={<RequierePermiso permiso={["eventos.ver", "eventos.crear"]}><EventoPage /></RequierePermiso>} />
+                        <Route path="puntos-venta" element={<RequierePermiso permiso="puntosVenta.ver"><PuntosVentaPage /></RequierePermiso>} />
+                        <Route path=":idEvento" element={<RequierePermiso permiso="eventos.ver"><EventoPage /></RequierePermiso>} />
+                        <Route path=":idEvento/jornadas/:idJornada" element={<RequierePermiso permiso="eventos.ver"><JornadaPage /></RequierePermiso>} />
+                        <Route path=":idEvento/jornadas/:idJornada/ventas" element={<RequierePermiso permiso="ventas.ver"><VentasPage /></RequierePermiso>} />
+                        <Route path=":idEvento/ordenes" element={<RequierePermiso permiso="ventas.ver"><OrdenesOnlinePage /></RequierePermiso>} />
+                        <Route path=":idEvento/tickets" element={<RequierePermiso permiso={["eventos.ver", "entradas.ver", "tickets.ver"]}><TicketsPage /></RequierePermiso>} />
+                        <Route path=":idEvento/rendiciones" element={<RequierePermiso permiso={["eventos.ver", "rendiciones.ver"]}><RendicionesPage /></RequierePermiso>} />
+                        <Route path=":idEvento/reembolsos" element={<RequierePermiso permiso="reembolsos.aprobar"><ReembolsosPage /></RequierePermiso>} />
+                        <Route path=":idEvento/administracion" element={<RequierePermiso permiso="eventos.ver" alguno={["gastos.ver", "ingresos.ver", "productos.ver"]}><AdministrarEventoPage /></RequierePermiso>} />
                         {/* El layout carga el informe una vez y se lo pasa a las cuatro pestañas */}
-                        <Route path=":idEvento/informes" element={<InformeEventoLayout />}>
+                        <Route path=":idEvento/informes" element={<RequierePermiso permiso="informes.ver"><InformeEventoLayout /></RequierePermiso>}>
                             <Route index element={<InformeGeneralEventoPage />} />
                             <Route path="entradas" element={<InformeEntradasEventoPage />} />
                             <Route path="buffet" element={<InformeBuffetEventoPage />} />
@@ -99,14 +99,14 @@ const AppRoutes = () => {
                         </Route>
                     </Route>
                         <Route path="administracion">
-                        <Route index element={<AdministracionHomePage />} />
-                        <Route path="productos" element={<ProductosPage />} />
-                        <Route path="proveedores" element={<ProveedoresPage />} />
-                        <Route path="fuentes-ingreso" element={<FuentesIngresoPage />} />
-                        <Route path="rubros" element={<RubrosPage />} />
+                        <Route index element={<RequierePermiso permiso="eventos.ver" alguno={["gastos.ver", "ingresos.ver"]}><AdministracionHomePage /></RequierePermiso>} />
+                        <Route path="productos" element={<RequierePermiso permiso="productos.ver"><ProductosPage /></RequierePermiso>} />
+                        <Route path="proveedores" element={<RequierePermiso permiso="proveedores.ver"><ProveedoresPage /></RequierePermiso>} />
+                        <Route path="fuentes-ingreso" element={<RequierePermiso permiso="fuentes.ver"><FuentesIngresoPage /></RequierePermiso>} />
+                        <Route path="rubros" element={<RequierePermiso permiso="rubros.ver"><RubrosPage /></RequierePermiso>} />
                     </Route>
                     <Route path="informes">
-                        <Route index element={<InformesHomePage />} />
+                        <Route index element={<RequierePermiso permiso="informes.ver"><InformesHomePage /></RequierePermiso>} />
                     </Route>
                     <Route path="operaciones">
                         <Route index element={<OperacionesHomePage />} />

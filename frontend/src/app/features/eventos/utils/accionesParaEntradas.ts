@@ -17,6 +17,18 @@ export type AccionEntrada = "editar" | "publicar" | "imprimir" | "habilitar" | "
       tickets del evento, donde se entregan a los locales, se corrigen y
       se anulan. Con la jornada cerrada sigue estando, para consultarlos.
 */
+// El permiso que pide el backend para cada acción
+export const PERMISO_DE_ACCION: Record<AccionEntrada, string> = {
+    editar: "entradas.editar",
+    publicar: "entradas.publicar",
+    imprimir: "entradas.imprimir",
+    habilitar: "entradas.editar",
+    deshabilitar: "entradas.editar",
+    anular: "entradas.eliminar",
+    eliminar: "entradas.eliminar",
+    tickets: "tickets.ver",
+};
+
 export const accionesDeEntradas = (estadoJornada: EstadoEvento, entrada: Entrada): AccionEntrada[] => {
     const jornadaCerrada = estadoJornada === "Finalizado" || estadoJornada === "Cancelado";
 

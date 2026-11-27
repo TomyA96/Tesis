@@ -4,10 +4,13 @@ import { useAuth } from "../../../context/AuthContext";
 import Formulario from "../../../ui/componentes/Formulario";
 import Input from "../../../ui/componentes/Input";
 import Btn from "../../../ui/componentes/Btn";
+import BotonTema from "../../../ui/componentes/BotonTema";
+import { useAplicarTema } from "../../../../lib/tema";
 
 const LoginPage = () => {
     const { login } = useAuth();
     const navigate = useNavigate();
+    useAplicarTema();
 
     const [usuario, setUsuario] = useState("");
     const [password, setPassword] = useState("");
@@ -32,7 +35,8 @@ const LoginPage = () => {
     };
 
     return (
-        <div className="flex items-center justify-center min-h-screen bg-[#E8E8E8]">
+        <div className="flex items-center justify-center min-h-screen bg-[#E8E8E8] dark:bg-[#0b1120]">
+            <BotonTema soloIcono className="absolute right-4 top-4 text-gray-600 hover:bg-gray-200" />
             <div className="w-full max-w-sm bg-white rounded-lg shadow-md p-8">
                 <h1 className="text-2xl font-semibold text-gray-800 mb-6 text-center">
                     Iniciar sesión
@@ -44,6 +48,8 @@ const LoginPage = () => {
                         name="usuario"
                         value={usuario}
                         onChange={(e) => setUsuario(e.target.value)}
+                        // Un usuario tiene hasta 30 caracteres. Es solo comodidad: el control real está en el backend
+                        maxLength={30}
                         disabled={cargando}
                     />
 

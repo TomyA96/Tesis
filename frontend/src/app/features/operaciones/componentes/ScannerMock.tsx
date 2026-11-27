@@ -2,7 +2,7 @@ import { QrCode, ScanLine } from "lucide-react";
 
 const ScannerMock = () => {
   return (
-    <div className="relative overflow-hidden rounded-[28px] border border-slate-200 bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 p-8 shadow-sm">
+    <div className="tema-fijo relative overflow-hidden rounded-[28px] border border-slate-200 bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 p-8 shadow-sm">
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_rgba(59,130,246,0.18),_transparent_58%)]" />
       <div className="relative flex flex-col items-center gap-6">
         <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-slate-300">

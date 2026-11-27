@@ -2,6 +2,7 @@ import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/c
 import { JwtService} from '@nestjs/jwt';
 
 import * as bcrypt from 'bcrypt'
+import { randomUUID } from 'crypto';
 import { LoginDto } from './dtos/login.dto';
 import { UsuariosService } from '../usuarios/usuarios.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -9,6 +10,31 @@ import { registrarAuditoria } from '../auditorias/registrar';
 
 // Al usuario siempre se le dice lo mismo (no se le cuenta si el usuario existe); en la auditoría queda el motivo real
 const CREDENCIALES_INCORRECTAS = 'Credenciales incorrectas';
+
+/*
+    Comparar una contraseña con bcrypt es lento a propósito. Si el sistema
+    solo comparara cuando el usuario existe, rechazar uno inexistente sería
+    mucho más rápido y midiendo tiempos se podría saber qué usuarios hay.
+    Por eso, si no existe, se compara igual contra esta contraseña de
+    relleno: una al azar, calculada una vez al arrancar, con el mismo costo
+    (10) que las de los usuarios. El resultado se ignora: se rechaza igual.
+*/
+const CONTRASENA_DE_RELLENO = bcrypt.hash(randomUUID(), 10);
+
+/*
+    Lo máximo que se guarda de un usuario escrito en un login fallido. Los
+    usuarios reales tienen hasta 30 caracteres, así que ninguno válido se
+    corta. Se recorta en vez de rechazar el pedido para que TODO intento quede
+    en la auditoría, sin que alguien sin sesión pueda llenarla de textos
+    enormes. Array.from cuenta caracteres enteros (no parte un emoji al medio).
+*/
+const MAXIMO_USUARIO_INGRESADO = 50;
+const recortar = (texto: string) => {
+    const caracteres = Array.from(texto);
+    return caracteres.length > MAXIMO_USUARIO_INGRESADO
+        ? `${caracteres.slice(0, MAXIMO_USUARIO_INGRESADO).join('')}…`
+        : texto;
+};
 
 @Injectable()
 export class AuthService {
@@ -29,7 +55,7 @@ export class AuthService {
             exito: false,
             descripcion: motivo,
             idUsuario,
-            usuarioIngresado,
+            usuarioIngresado: recortar(usuarioIngresado),
             tabla: idUsuario ? 'Usuarios' : undefined,
             idRegistro: idUsuario ?? undefined,
         });
@@ -44,6 +70,9 @@ export class AuthService {
             include: { _count: { select: { perfiles: true } }}
         })
 
+        // Se compara SIEMPRE, antes de decidir nada (ver CONTRASENA_DE_RELLENO)
+        const verifyPassword = await bcrypt.compare(data.password, user?.password ?? await CONTRASENA_DE_RELLENO)
+
         if (!user){
             await this.registrarFallido(data.usuario, 'Usuario inexistente', null);
             throw new UnauthorizedException(CREDENCIALES_INCORRECTAS)
@@ -53,8 +82,6 @@ export class AuthService {
             await this.registrarFallido(data.usuario, `Usuario ${user.estado.toLowerCase()}`, user.id);
             throw new UnauthorizedException(CREDENCIALES_INCORRECTAS)
         }
-
-        const verifyPassword = await bcrypt.compare(data.password, user.password)
 
         if (!verifyPassword){
             await this.registrarFallido(data.usuario, 'Contraseña incorrecta', user.id);

@@ -5,7 +5,6 @@ import EncabezadoPagina, { LinkVolver } from "../../../ui/componentes/Encabezado
 import ContenedorDatos from "../../../ui/componentes/ContenedorDatos";
 import { RUTAS } from "../../../constantes/Rutas";
 import { getJornada, type Jornada } from "../../../services/jornadasService";
-import { getEvento } from "../../../services/eventosService";
 import { fechaArgentina, horaArgentina } from "../../../utils/zonaHoraria";
 import { estaOperable } from "../utils/ventanaOperacion";
 
@@ -32,10 +31,7 @@ const ContenidoJornada = ({ idJornada }: ContenidoJornadaProps) => {
         getJornada(idJornada)
             .then((respuesta) => {
                 setJornada(respuesta);
-                // El nombre del evento es solo para mostrar: si falla, no se bloquea nada
-                getEvento(respuesta.idEvento)
-                    .then((evento) => setNombreEvento(evento?.nombre ?? ""))
-                    .catch(() => {});
+                setNombreEvento(respuesta.evento?.nombre ?? "");
             })
             .catch(() => setError("No se pudo cargar la jornada"));
     }, [idJornada]);

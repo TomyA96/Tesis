@@ -18,7 +18,7 @@ type BarrasRankingProps = {
     Sirve para comparar partes de un mismo total (canales de venta, rubros de
     gasto, productos): leer largos es más preciso que leer porciones de torta.
 */
-const BarrasRanking = ({ data, formato, color = "#2563EB", vacio = "Sin datos para mostrar" }: BarrasRankingProps) => {
+const BarrasRanking = ({ data, formato, color = "var(--grafico-azul)", vacio = "Sin datos para mostrar" }: BarrasRankingProps) => {
     if (data.length === 0) return <p className="py-6 text-center text-sm text-slate-400">{vacio}</p>;
 
     const ordenados = [...data].sort((a, b) => b.valor - a.valor);

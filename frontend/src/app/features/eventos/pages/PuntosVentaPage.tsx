@@ -13,10 +13,13 @@ import FiltroPuntosVenta, {
 import { columnasPuntosVenta } from "../puntosVenta.columns";
 import { useState, useEffect, useMemo } from "react";
 import { getPuntosVenta, deletePuntoVenta, type PuntoVenta } from "../../../services/puntosVentaService";
+import SiPuede from "../../../ui/navegacion/SiPuede";
+import { useAuth } from "../../../context/AuthContext";
 
 type ModalPuntosVenta = "guardar" | "eliminar" | null;
 
 const PuntosVentaPage = () => {
+    const { puede } = useAuth();
     const [puntos, setPuntos] = useState<PuntoVenta[]>([]);
     // undefined = el modal de guardar crea uno nuevo
     const [seleccionado, setSeleccionado] = useState<PuntoVenta | undefined>(undefined);
@@ -50,7 +53,7 @@ const PuntosVentaPage = () => {
                 icono={<CalendarDays />}
                 seccion="Eventos"
                 titulo="Puntos de venta"
-                acciones={<Btn onClick={() => abrir("guardar")}>+ Agregar Punto de Venta</Btn>}
+                acciones={<SiPuede permiso="puntosVenta.crear"><Btn onClick={() => abrir("guardar")}>+ Agregar Punto de Venta</Btn></SiPuede>}
             />
             <ContenedorDatos>
 
@@ -63,14 +66,18 @@ const PuntosVentaPage = () => {
                 <GenericTable<PuntoVenta>
                     columns={columnasPuntosVenta}
                     data={puntosFiltrados}
-                    actions={(row) => (
+                    actions={!puede("puntosVenta.editar") && !puede("puntosVenta.eliminar") ? undefined : (row) => (
                         <div className="grid grid-cols-2 gap-2">
-                            <Btn size="sm" variant="outline" onClick={() => abrir("guardar", row)}>
-                                Editar
-                            </Btn>
-                            <Btn size="sm" variant="danger" onClick={() => abrir("eliminar", row)}>
-                                Eliminar
-                            </Btn>
+                            <SiPuede permiso="puntosVenta.editar">
+                                <Btn size="sm" variant="outline" onClick={() => abrir("guardar", row)}>
+                                    Editar
+                                </Btn>
+                            </SiPuede>
+                            <SiPuede permiso="puntosVenta.eliminar">
+                                <Btn size="sm" variant="danger" onClick={() => abrir("eliminar", row)}>
+                                    Eliminar
+                                </Btn>
+                            </SiPuede>
                         </div>
                     )}
                 />

@@ -3,6 +3,7 @@ import LinkBtn from "../../../ui/componentes/LinkBtn";
 import { RUTAS } from "../../../constantes/Rutas";
 import { formatPrecio } from "../../../utils/formatoPrecio";
 import type { LocalDeEvento } from "../../../services/rendicionesService";
+import SiPuede from "../../../ui/navegacion/SiPuede";
 
 type PuntosVentaDelEventoProps = {
     idEvento: number;
@@ -19,9 +20,11 @@ const PuntosVentaDelEvento = ({ idEvento, locales }: PuntosVentaDelEventoProps) 
         <div className="flex items-center justify-between gap-4">
             <h2 className="text-lg font-semibold text-gray-900">Puntos de venta</h2>
             <div className="flex flex-wrap gap-2">
-                <LinkBtn to={RUTAS.eventos.tickets(idEvento)} variant="outline" size="sm">
-                    Entregar tickets
-                </LinkBtn>
+                <SiPuede permiso={["tickets.ver", "entradas.ver", "tickets.asignar"]}>
+                    <LinkBtn to={RUTAS.eventos.tickets(idEvento)} variant="outline" size="sm">
+                        Entregar tickets
+                    </LinkBtn>
+                </SiPuede>
                 {locales.length > 0 && (
                     <LinkBtn to={RUTAS.eventos.rendiciones(idEvento)} variant="outline" size="sm">
                         Rendiciones
@@ -45,9 +48,11 @@ const PuntosVentaDelEvento = ({ idEvento, locales }: PuntosVentaDelEventoProps) 
                                     {debe > 0 && <span className="ml-2 font-medium text-amber-700">· Debe {formatPrecio(debe)}</span>}
                                 </span>
                             </div>
-                            <LinkBtn to={RUTAS.eventos.rendiciones(idEvento, l.puntoVenta.id)} size="sm" variant={l.pendientes > 0 || debe > 0 ? "primary" : "outline"}>
-                                Rendir
-                            </LinkBtn>
+                            <SiPuede permiso="rendiciones.registrar">
+                                <LinkBtn to={RUTAS.eventos.rendiciones(idEvento, l.puntoVenta.id)} size="sm" variant={l.pendientes > 0 || debe > 0 ? "primary" : "outline"}>
+                                    Rendir
+                                </LinkBtn>
+                            </SiPuede>
                         </li>
                     );
                 })}

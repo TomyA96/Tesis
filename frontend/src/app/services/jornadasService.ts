@@ -45,7 +45,8 @@ export function getJornadasByEvento(idEvento: number) {
 }
 
 export function getJornada(id: number) {
-    return api.get<Jornada>(`/jornadas/${id}`);
+    // Esta consulta trae además el nombre de su evento
+    return api.get<Jornada & { evento: { nombre: string } }>(`/jornadas/${id}`);
 }
 
 // Crear cuelga del evento (la jornada todavía no tiene id); el resto trabaja por el id de la jornada

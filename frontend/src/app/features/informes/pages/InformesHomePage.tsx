@@ -105,9 +105,9 @@ const InformesHomePage = () => {
                             <BarraComposicion
                                 formato={formatPesosEnteros}
                                 partes={[
-                                    { nombre: "Entradas", valor: totales.entradas, color: "#0D9488" },
-                                    { nombre: "Buffet", valor: totales.buffet, color: "#7C3AED" },
-                                    { nombre: "Otros ingresos", valor: totales.otrosIngresos, color: "#D97706" },
+                                    { nombre: "Entradas", valor: totales.entradas, color: "var(--grafico-teal)" },
+                                    { nombre: "Buffet", valor: totales.buffet, color: "var(--grafico-violeta)" },
+                                    { nombre: "Otros ingresos", valor: totales.otrosIngresos, color: "var(--grafico-ambar)" },
                                 ]}
                             />
                             {/* No suma al recaudado: los locales todavía pueden devolver tickets sin vender */}

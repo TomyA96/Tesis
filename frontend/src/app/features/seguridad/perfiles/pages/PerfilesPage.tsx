@@ -15,11 +15,17 @@ import type { Permiso  } from "../../../../services/permisosService";
 import { getPermisos } from "../../../../services/permisosService";
 import { arrayPermisos} from "../../../../services/permisoPerfilService";
 import ConfirmarAccion from "../../../../ui/componentes/ConfirmarAccion";
+import RequierePermiso from "../../../../ui/navegacion/RequierePermiso";
+import { useAuth } from "../../../../context/AuthContext";
 
 
 type ModalPerfiles = "crearPerfil" | "editarPerfil" | "eliminarPerfil" |  null;
 
-const PerfilesPage = () => {
+const Perfiles = () => {
+    // Qué botones se muestran (el backend es el que valida de verdad)
+    const { puede } = useAuth();
+    const puedeEditar = puede("perfiles.editar");
+    const puedeEliminar = puede("perfiles.eliminar");
 
     const [perfiles, setPerfiles] = useState<Perfil[]>([]);
     const [permisos, setPermisos] = useState<Permiso[]>([]);
@@ -49,7 +55,8 @@ const PerfilesPage = () => {
 
     // Con ?crear=1 (el botón "Crear perfil" del panel de Seguridad) se abre directo el alta
     const [params] = useSearchParams();
-    const [activarModal, setActivarModal] = useState<ModalPerfiles>(() => (params.get("crear") ? "crearPerfil" : null));
+    const [activarModal, setActivarModal] = useState<ModalPerfiles>(() =>
+        params.get("crear") && puede("perfiles.crear") ? "crearPerfil" : null);
     
     return (
         <main className="flex flex-col gap-6 px-6 pb-8">
@@ -57,11 +64,11 @@ const PerfilesPage = () => {
                 icono={<Shield />}
                 seccion="Seguridad"
                 titulo="Perfiles"
-                acciones={
+                acciones={puede("perfiles.crear") ? (
                     <Btn onClick={() => setActivarModal("crearPerfil")}>
                         + Crear perfil
                     </Btn>
-                }
+                ) : undefined}
             />
 
             <ContenedorDatos>
@@ -78,14 +85,15 @@ const PerfilesPage = () => {
                     columns={columnasPerfiles}
                     data={perfilesFiltrados}
                     
-                    actions={(row) => row.esAdministrador ? (
+                    // Sin permiso para editar ni eliminar no hay columna de acciones
+                    actions={!puedeEditar && !puedeEliminar ? undefined : (row) => row.esAdministrador ? (
                         // Perfil del sistema: siempre tiene todos los permisos, no se toca
                         <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600" title="Tiene todos los permisos del sistema">
                             Perfil del sistema
                         </span>
                     ) : (
                         <div>
-                            <Btn size="sm" className="mr-2 min-w-20" 
+                            {puedeEditar && <Btn size="sm" className="mr-2 min-w-20" 
                               onClick={() => {
                                 arrayPermisos(row.id)
                                     .then((idsPermisos) => {
@@ -96,15 +104,15 @@ const PerfilesPage = () => {
                                     .catch(() => setError("No se pudieron cargar los permisos del perfil"));
                             }}>
                                 Editar
-                            </Btn>
-                            <Btn size="sm" className="min-w-20" variant="danger"
+                            </Btn>}
+                            {puedeEliminar && <Btn size="sm" className="min-w-20" variant="danger"
                               onClick={() => {
                                 setPerfilSeleccionado(row)
                                 setActivarModal("eliminarPerfil")
                               }}
                             >
                                 Eliminar
-                            </Btn>
+                            </Btn>}
                         </div>
                     )}
                 />
@@ -148,5 +156,11 @@ const PerfilesPage = () => {
         </main>
     );
 };
+
+const PerfilesPage = () => (
+    <RequierePermiso permiso="perfiles.ver">
+        <Perfiles />
+    </RequierePermiso>
+);
 
 export default PerfilesPage;

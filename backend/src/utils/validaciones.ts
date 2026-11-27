@@ -87,6 +87,60 @@ export const textoADia = ({ value }: { value: unknown }) => {
 export const FECHA_INVALIDA = 'La fecha no es válida: tiene que ser un día que exista, con el formato AAAA-MM-DD';
 
 /*
+    Un día "AAAA-MM-DD" que exista, para un campo que sigue siendo texto (los
+    filtros de fecha de la auditoría). Revisar solo la forma no alcanza: el
+    mes 13 o el año 0000 daban un 500, y el 30 de febrero se corría a marzo.
+
+    A diferencia de textoADia, acepta cualquier año desde el 1: mientras se
+    escribe el año a mano en un input date llegan valores intermedios ("0002",
+    "0020", "0202") que son días válidos y no tienen que mostrar un error.
+    Por eso se arma con setUTCFullYear: Date.UTC lee los años 0 a 99 como
+    1900 a 1999.
+*/
+const existeElDia = (texto: string) => {
+    const partes = /^(\d{4})-(\d{2})-(\d{2})$/.exec(texto);
+    if (!partes) return false;
+    const [anio, mes, dia] = partes.slice(1).map(Number);
+    const fecha = new Date(0);
+    fecha.setUTCFullYear(anio, mes - 1, dia);
+    // El año 0 no existe para la base de datos
+    return anio >= 1 && fecha.getUTCFullYear() === anio && fecha.getUTCMonth() === mes - 1 && fecha.getUTCDate() === dia;
+};
+
+export function EsDiaExistente(opciones?: ValidationOptions) {
+    return ValidateBy(
+        {
+            name: 'esDiaExistente',
+            validator: {
+                validate: (valor: unknown) => typeof valor === 'string' && existeElDia(valor),
+                defaultMessage: (args) => `El campo ${args?.property ?? ''} tiene que ser un día que exista, con el formato AAAA-MM-DD`,
+            },
+        },
+        opciones,
+    );
+}
+
+/*
+    Tope de una contraseña, en bytes. bcrypt solo usa los primeros 72: dos
+    contraseñas que empiezan igual y difieren después serían la misma. Se
+    cuentan bytes y no caracteres porque la ñ y las letras con tilde ocupan 2.
+*/
+export const MAX_BYTES_CONTRASENA = 72;
+
+export function NoSuperaBytesDeContrasena(opciones?: ValidationOptions) {
+    return ValidateBy(
+        {
+            name: 'noSuperaBytesDeContrasena',
+            validator: {
+                validate: (valor: unknown) => typeof valor === 'string' && Buffer.byteLength(valor, 'utf8') <= MAX_BYTES_CONTRASENA,
+                defaultMessage: () => `La contraseña es demasiado larga: máximo ${MAX_BYTES_CONTRASENA} caracteres (la ñ y las letras con tilde cuentan como 2)`,
+            },
+        },
+        opciones,
+    );
+}
+
+/*
     Convierte a número solo un texto que ES un número ("1500", "19.99").
     Cualquier otra cosa queda igual, para que la validación la rechace:
     a diferencia de @Type(() => Number), true no se convierte en 1 ni "" en 0.

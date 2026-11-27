@@ -1,4 +1,4 @@
-import { Controller, UseGuards } from '@nestjs/common';
+import { Controller, UseGuards, NotFoundException } from '@nestjs/common';
 import { Get, Post, Put, Delete, Param, Body } from '@nestjs/common';
 import { PerfilesService } from './perfiles.service';
 import { CreatePerfilDto } from './dtos/create.perfil.dto';
@@ -21,8 +21,10 @@ export class PerfilesController {
 
     @Permisos('perfiles.ver')
     @Get(':id')
-    findOne(@Param('id', ParseIdPipe) id: number) {
-        return this.perfilesService.findOne(id)
+    async findOne(@Param('id', ParseIdPipe) id: number) {
+        const perfil = await this.perfilesService.findOne(id);
+        if (!perfil) throw new NotFoundException('No existe el perfil');
+        return perfil;
     }
 
     @Permisos('perfiles.crear')

@@ -23,7 +23,7 @@ const Modal = ({isOpen, closeModal, title, children, maxWidth}: ModalProps) => {
             className="absolute inset-0 bg-black/50"
             onClick={closeModal}
             />
-            <div className={cn("relative bg-white rounded-lg p-6 z-10 mx-4", maxWidth && "w-full")} style={{ maxWidth }}>
+            <div className={cn("relative bg-white rounded-lg p-6 z-10 mx-4 dark:border dark:border-gray-300", maxWidth && "w-full")} style={{ maxWidth }}>
                 <div className="flex justify-between mb-4">
                     {/* Header */}
                     {title && <h2 className="text-2xl font-bold">{title}</h2>}

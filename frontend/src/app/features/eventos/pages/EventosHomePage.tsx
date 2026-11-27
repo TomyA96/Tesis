@@ -18,6 +18,7 @@ import { cn } from "../../../../lib/cn";
 import {cargarAñosEventos} from "../../../utils/cargarAñosEventos";
 import { resumirJornadas } from "../utils/resumenJornadas";
 import DropdownAnio from "../../../ui/componentes/DropdownAnio";
+import SiPuede from "../../../ui/navegacion/SiPuede";
 
 // ── TIPOS ─────────────────────────────────────────────────────────────────────
 // Los tipos se definen acá si son exclusivos de esta feature.
@@ -89,9 +90,11 @@ const EventosHomePage = () => {
                             value={añoSeleccionado}
                             onChange={setAñoSeleccionado}
                         />
-                        <LinkBtn to={RUTAS.eventos.crear}>
-                            + Nuevo Evento
-                        </LinkBtn>
+                        <SiPuede permiso="eventos.crear">
+                            <LinkBtn to={RUTAS.eventos.crear}>
+                                + Nuevo Evento
+                            </LinkBtn>
+                        </SiPuede>
                     </>
                 }
             />
@@ -142,12 +145,14 @@ const EventosHomePage = () => {
                                             Ver Detalles
                                         </LinkBtn>
                                         {row.estado === "Borrador" && (
-                                            <Btn variant="danger" size="sm" onClick={() => {
-                                                setEventoSeleccionado(row);
-                                                setConfirmandoEliminar(true);
-                                            }}>
-                                                Eliminar
-                                            </Btn>
+                                            <SiPuede permiso="eventos.eliminar">
+                                                <Btn variant="danger" size="sm" onClick={() => {
+                                                    setEventoSeleccionado(row);
+                                                    setConfirmandoEliminar(true);
+                                                }}>
+                                                    Eliminar
+                                                </Btn>
+                                            </SiPuede>
                                         )}
                                     </div>
                                     

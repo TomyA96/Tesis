@@ -5,6 +5,9 @@
 */
 export const normalizarUsuario = (usuario: string) => usuario.trim().toLowerCase();
 
+// Largo máximo de la contraseña en el campo. El backend cuenta bytes (la ñ y las tildes valen 2) y es el que decide
+export const MAX_CONTRASENA = 72;
+
 // Letras (sin ñ ni tildes), números, punto, guion y guion bajo, con al menos una letra o número: "juan.perez" sí, "..." no
 const FORMATO_USUARIO = /^(?=.*[a-z0-9])[a-z0-9._-]{3,30}$/;
 

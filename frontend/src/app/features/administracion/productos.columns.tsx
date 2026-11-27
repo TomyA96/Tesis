@@ -15,11 +15,6 @@ const colorEstadoProducto: Record<EstadoProducto, ColorEtiqueta> = {
 
 export const columnasProductos: Column<Producto>[] = [
     {
-        key: "id",
-        label: "#",
-        render: (value) => String(value).padStart(3, "0"),
-    },
-    {
         key: "nombre",
         label: "Producto",
     },

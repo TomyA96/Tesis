@@ -14,6 +14,8 @@ import { getRubros, type Rubro } from "../../../services/rubrosService";
 import { getProveedores, type Proveedor } from "../../../services/proveedoresService";
 import AccionesCardEvento from "../componentes/AccionesCardEvento";
 import { getFuentesIngreso, type FuenteIngreso } from "../../../services/fuentesIngresoService";
+import SiPuede from "../../../ui/navegacion/SiPuede";
+import { useAuth } from "../../../context/AuthContext";
 
 type ErrorDeCarga = {
     proveedores: string;
@@ -23,6 +25,11 @@ type ErrorDeCarga = {
 
 
 const AdministracionHomePage = () => {
+    // Solo se piden las listas que el usuario puede ver
+    const { puede } = useAuth();
+    const veRubros = puede("rubros.ver");
+    const veProveedores = puede("proveedores.ver");
+    const veFuentes = puede("fuentes.ver");
     const añoActual = new Date().getFullYear();
     const [añoSeleccionado, setAñoSeleccionado] = useState<number>(añoActual);
     const [rubros, setRubros] = useState<Rubro[]>([])
@@ -45,22 +52,25 @@ const AdministracionHomePage = () => {
     }, []);
 
     useEffect(() => {
+    if (!veRubros) return;
     getRubros()
         .then((response) => setRubros(response))
         .catch(() => setErrorDeCarga((prev) => ({ ...prev, rubrosError: "No se pudieron cargar los rubros" })))
-}, []);
+}, [veRubros]);
 
 useEffect(() => {
+    if (!veProveedores) return;
     getProveedores()
         .then((response) => setProveedores(response))
         .catch(() => setErrorDeCarga((prev) => ({ ...prev, proveedores: "No se pudieron cargar los proveedores" })))
-}, []);
+}, [veProveedores]);
 
 useEffect(() => {
+    if (!veFuentes) return;
     getFuentesIngreso()
         .then((response) => setFuentes(response))
         .catch(() => setErrorDeCarga((prev) => ({ ...prev, fuentesError: "No se pudieron cargar las fuentes de ingreso" })))
-}, []);
+}, [veFuentes]);
 
     return (
         <main className="flex flex-col gap-6 px-6 pb-8">
@@ -108,18 +118,26 @@ useEffect(() => {
                         <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">
                                 Administrar
                         </p>
-                        <LinkBtn className="w-[150px]" variant="outline" size="sm" to={RUTAS.administracion.productos}>
-                            Productos
-                        </LinkBtn>
-                        <LinkBtn className="w-[150px]" variant="outline" size="sm" to={RUTAS.administracion.proveedores}>
-                            Proveedores
-                        </LinkBtn>
-                        <LinkBtn className="w-[150px]" variant="outline" size="sm" to={RUTAS.administracion.fuentesIngreso}>
-                            Fuentes de ingreso
-                        </LinkBtn>
-                        <LinkBtn className="w-[150px]" variant="outline" size="sm" to={RUTAS.administracion.rubros}>
-                            Rubros
-                        </LinkBtn>
+                        <SiPuede permiso="productos.ver">
+                            <LinkBtn className="w-[150px]" variant="outline" size="sm" to={RUTAS.administracion.productos}>
+                                Productos
+                            </LinkBtn>
+                        </SiPuede>
+                        <SiPuede permiso="proveedores.ver">
+                            <LinkBtn className="w-[150px]" variant="outline" size="sm" to={RUTAS.administracion.proveedores}>
+                                Proveedores
+                            </LinkBtn>
+                        </SiPuede>
+                        <SiPuede permiso="fuentes.ver">
+                            <LinkBtn className="w-[150px]" variant="outline" size="sm" to={RUTAS.administracion.fuentesIngreso}>
+                                Fuentes de ingreso
+                            </LinkBtn>
+                        </SiPuede>
+                        <SiPuede permiso="rubros.ver">
+                            <LinkBtn className="w-[150px]" variant="outline" size="sm" to={RUTAS.administracion.rubros}>
+                                Rubros
+                            </LinkBtn>
+                        </SiPuede>
                         
                         
                     </div>

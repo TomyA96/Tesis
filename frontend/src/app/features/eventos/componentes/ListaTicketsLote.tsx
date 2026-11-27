@@ -19,6 +19,8 @@ import {
 } from "../../../services/ticketsService";
 import { accionesPosibles, etiquetaEstadoTicket, tickets as nTickets } from "../utils/tickets";
 import { descargarComprobante } from "../../../services/entregasService";
+import { useAuth } from "../../../context/AuthContext";
+import SiPuede from "../../../ui/navegacion/SiPuede";
 
 type Confirmacion = "asignar" | "quitar" | "anular" | "anularLote";
 
@@ -56,6 +58,11 @@ const ListaTicketsLote = ({ lote, jornada, puntos, onCambio }: ListaTicketsLoteP
     const terminada = jornada.estado === "Finalizado" || jornada.estado === "Cancelado";
     // Suspendida: no se entregan tickets (sí se puede quitar una asignación o anular, que es corregir)
     const suspendida = jornada.estado === "Suspendido";
+    const { puede } = useAuth();
+    const puedeAsignar = puede("tickets.asignar");
+    const puedeAnular = puede("tickets.anular");
+    // Sin nada para hacer, la pantalla queda solo para consultar (sin casillas ni botones)
+    const soloConsulta = terminada || (!puedeAsignar && !puedeAnular);
 
     const cargar = async () => {
         try {
@@ -208,16 +215,18 @@ const ListaTicketsLote = ({ lote, jornada, puntos, onCambio }: ListaTicketsLoteP
                         setFiltroLocal(valor === "" || valor === "sin" ? valor : Number(valor));
                     }}
                 />
-                {lote.estado === "Disponible" && !terminada && (
+                {lote.estado === "Disponible" && !terminada && puede("entradas.eliminar") && (
                     <Btn variant="danger" size="sm" className="ml-auto mb-1" onClick={() => setConfirmacion("anularLote")}>
                         Anular lote
                     </Btn>
                 )}
             </div>
 
-            {terminada ? (
+            {soloConsulta ? (
                 <p className="px-6 pt-4 text-sm text-gray-500">
-                    La jornada está {jornada.estado.toLowerCase()}: sus tickets solo se pueden consultar.
+                    {terminada
+                        ? `La jornada está ${jornada.estado.toLowerCase()}: sus tickets solo se pueden consultar.`
+                        : "Podés consultar los tickets, pero no tenés permiso para entregarlos ni anularlos."}
                 </p>
             ) : (
                 /* ── SELECCIÓN Y ACCIONES ─────────────────────────────────── */
@@ -231,7 +240,7 @@ const ListaTicketsLote = ({ lote, jornada, puntos, onCambio }: ListaTicketsLoteP
                     </div>
 
                     <div className="flex flex-wrap items-end gap-2">
-                        {!suspendida && (
+                        {!suspendida && puedeAsignar && puede("puntosVenta.ver") && (
                             <>
                                 <Select
                                     label="Entregar a"
@@ -255,26 +264,30 @@ const ListaTicketsLote = ({ lote, jornada, puntos, onCambio }: ListaTicketsLoteP
                                 </Btn>
                             </>
                         )}
-                        <Btn
-                            variant="outline"
-                            size="sm"
-                            className="mb-1"
-                            disabled={!posibles.quitar}
-                            title={n > 0 && !posibles.quitar ? "Todos los elegidos tienen que estar asignados" : undefined}
-                            onClick={() => setConfirmacion("quitar")}
-                        >
-                            Quitar asignación
-                        </Btn>
-                        <Btn
-                            variant="danger"
-                            size="sm"
-                            className="mb-1"
-                            disabled={!posibles.anular}
-                            title={n > 0 && !posibles.anular ? "Solo se anulan tickets en mano (a un asignado primero quitale la asignación)" : undefined}
-                            onClick={() => setConfirmacion("anular")}
-                        >
-                            Anular
-                        </Btn>
+                        <SiPuede permiso="tickets.asignar">
+                            <Btn
+                                variant="outline"
+                                size="sm"
+                                className="mb-1"
+                                disabled={!posibles.quitar}
+                                title={n > 0 && !posibles.quitar ? "Todos los elegidos tienen que estar asignados" : undefined}
+                                onClick={() => setConfirmacion("quitar")}
+                            >
+                                Quitar asignación
+                            </Btn>
+                        </SiPuede>
+                        <SiPuede permiso="tickets.anular">
+                            <Btn
+                                variant="danger"
+                                size="sm"
+                                className="mb-1"
+                                disabled={!posibles.anular}
+                                title={n > 0 && !posibles.anular ? "Solo se anulan tickets en mano (a un asignado primero quitale la asignación)" : undefined}
+                                onClick={() => setConfirmacion("anular")}
+                            >
+                                Anular
+                            </Btn>
+                        </SiPuede>
                     </div>
 
                     <div className="ml-auto flex items-center gap-3 pb-1.5 text-sm text-gray-600">
@@ -290,7 +303,7 @@ const ListaTicketsLote = ({ lote, jornada, puntos, onCambio }: ListaTicketsLoteP
                 </div>
             )}
 
-            {suspendida && (
+            {suspendida && !soloConsulta && (
                 <p className="px-6 pt-3 text-sm text-amber-700">
                     La jornada está suspendida: sus tickets se entregan a los locales cuando se reprograme. Mientras tanto se
                     pueden quitar asignaciones o anular.
@@ -310,7 +323,7 @@ const ListaTicketsLote = ({ lote, jornada, puntos, onCambio }: ListaTicketsLoteP
             )}
 
             <div className="pt-4">
-                <TablaTickets tickets={visibles} seleccionados={seleccion} seleccionable={!terminada} onCambiarSeleccion={cambiarSeleccion} />
+                <TablaTickets tickets={visibles} seleccionados={seleccion} seleccionable={!soloConsulta} onCambiarSeleccion={cambiarSeleccion} />
             </div>
 
             {/* Se monta solo mientras hay algo para confirmar: así no arrastra el error de la vez anterior */}

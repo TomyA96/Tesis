@@ -1,4 +1,5 @@
 import type { Perfil } from "../../../../services/perfilesService";
+import { useAuth } from "../../../../context/AuthContext";
 
 type SelectorPerfilesProps = {
     // Catálogo completo de perfiles del sistema
@@ -13,6 +14,7 @@ type SelectorPerfilesProps = {
 };
 
 const SelectorPerfiles = ({ perfiles, seleccionados, onChange, inicial = [] }: SelectorPerfilesProps) => {
+    const { puede } = useAuth();
     const activo = seleccionados !== undefined;
 
     // Activa o desactiva la asignación de perfiles
@@ -30,6 +32,15 @@ const SelectorPerfiles = ({ perfiles, seleccionados, onChange, inicial = [] }: S
                 : [...actuales, idPerfil]
         );
     };
+
+    // Sin perfiles.ver no hay lista para elegir: se avisa en lugar de mostrar una vacía
+    if (!puede("perfiles.ver")) {
+        return (
+            <p className="max-w-sm text-sm text-gray-500">
+                No podés asignar perfiles porque te falta el permiso para verlos. Un usuario sin perfiles no puede iniciar sesión.
+            </p>
+        );
+    }
 
     return (
         <div className="flex flex-col gap-2">

@@ -2,7 +2,7 @@ import { Controller, Get, Put, Delete, Param, Body, UseGuards } from '@nestjs/co
 import { JornadasService } from './jornadas.service';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
-import { Permisos } from '../auth/decorators/permisos.decorator';
+import { AlgunPermiso, PERMISOS_PARA_VER_JORNADAS, Permisos } from '../auth/decorators/permisos.decorator';
 import { UpdateJornadaDto } from './dtos/update.jornada.dto';
 import { ReprogramarJornadaDto } from './dtos/reprogramar.jornada.dto';
 import { ParseIdPipe } from '../utils/parse-id.pipe';
@@ -17,10 +17,11 @@ import { ParseIdPipe } from '../utils/parse-id.pipe';
 export class JornadasController {
     constructor(private jornadasService: JornadasService) {}
 
-    @Permisos('eventos.ver')
+    // La pide también Operaciones (ver PERMISOS_PARA_VER_JORNADAS)
+    @AlgunPermiso(...PERMISOS_PARA_VER_JORNADAS)
     @Get(':id')
     findOne(@Param('id', ParseIdPipe) id: number) {
-        return this.jornadasService.findOne(id);
+        return this.jornadasService.findOneConEvento(id);
     }
 
     @Permisos('eventos.editar')

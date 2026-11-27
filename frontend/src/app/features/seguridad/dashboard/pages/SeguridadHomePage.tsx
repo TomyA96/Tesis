@@ -9,6 +9,7 @@ import Header from "../../../../ui/componentes/Header";
 import EncabezadoPagina from "../../../../ui/componentes/EncabezadoPagina";
 import Etiqueta, { type ColorEtiqueta } from "../../../../ui/componentes/Etiqueta";
 import RequierePermiso from "../../../../ui/navegacion/RequierePermiso";
+import { useAuth } from "../../../../context/AuthContext";
 import { RUTAS } from "../../../../constantes/Rutas";
 import { fechaCortaConDia, horaArgentina } from "../../../../utils/zonaHoraria";
 import { columnasAuditoria } from "../../auditorias/components/columnasAuditoria";
@@ -61,6 +62,10 @@ const columnasAlertas = columnasAuditoria.filter((c) => c.key !== "exito");
     Todo sale de la auditoría (GET /auditorias/resumen).
 */
 const PanelSeguridad = () => {
+    // Las acciones rápidas se muestran según lo que el usuario puede hacer
+    const { puede } = useAuth();
+    const puedeCrearUsuario = puede("usuarios.ver") && puede("usuarios.crear");
+    const puedeCrearPerfil = puede("perfiles.ver") && puede("perfiles.crear");
     const [resumen, setResumen] = useState<ResumenSeguridad | null>(null);
     const [error, setError] = useState("");
 
@@ -118,19 +123,19 @@ const PanelSeguridad = () => {
 
                     <div className="flex min-w-fit flex-col gap-3 border-gray-100 lg:border-l lg:pl-8">
                         <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-gray-400">Acciones rápidas</p>
-                        <LinkBtn size="md" className="w-full" to={`${RUTAS.seguridad.usuarios}?crear=1`}>
+                        {puedeCrearUsuario && <LinkBtn size="md" className="w-full" to={`${RUTAS.seguridad.usuarios}?crear=1`}>
                             Crear usuario
-                        </LinkBtn>
-                        <LinkBtn size="md" className="w-full" to={`${RUTAS.seguridad.perfiles}?crear=1`}>
+                        </LinkBtn>}
+                        {puedeCrearPerfil && <LinkBtn size="md" className="w-full" to={`${RUTAS.seguridad.perfiles}?crear=1`}>
                             Crear perfil
-                        </LinkBtn>
-                        <hr className="my-1 border-gray-100" />
-                        <LinkBtn variant="outline" size="md" className="w-full" to={RUTAS.seguridad.usuarios}>
+                        </LinkBtn>}
+                        {(puedeCrearUsuario || puedeCrearPerfil) && <hr className="my-1 border-gray-100" />}
+                        {puede("usuarios.ver") && <LinkBtn variant="outline" size="md" className="w-full" to={RUTAS.seguridad.usuarios}>
                             Ver usuarios
-                        </LinkBtn>
-                        <LinkBtn variant="outline" size="md" className="w-full" to={RUTAS.seguridad.perfiles}>
+                        </LinkBtn>}
+                        {puede("perfiles.ver") && <LinkBtn variant="outline" size="md" className="w-full" to={RUTAS.seguridad.perfiles}>
                             Ver perfiles
-                        </LinkBtn>
+                        </LinkBtn>}
                         <LinkBtn variant="outline" size="md" className="w-full" to={RUTAS.seguridad.auditorias}>
                             Ver auditoría
                         </LinkBtn>

@@ -83,7 +83,7 @@ const MiniaturaImagenEvento = ({ idEvento, bloqueado, onCambio }: MiniaturaImage
                         )}
                     >
                         <ImagePlus className="h-5 w-5" />
-                        {error || "Subir imagen"}
+                        {error || (bloqueado ? "Sin imagen" : "Subir imagen")}
                     </span>
                 )}
             </label>

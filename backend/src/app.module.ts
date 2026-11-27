@@ -7,7 +7,6 @@ import { RendicionesModule } from './rendiciones/rendiciones.module';
 import { EntregasModule } from './entregas/entregas.module';
 import { UsuariosModule } from './usuarios/usuarios.module'
 import { PerfilesModule } from './perfiles/perfiles.module'
-import { UsuarioPerfilModule } from './usuario-perfil/usuario-perfil.module'
 import { PermisoPerfilModule } from './permiso-perfil/permiso-perfil.module';
 import { PermisosModule } from './permisos/permisos.module';
 import { AuditoriasModule } from './auditorias/auditorias.module';
@@ -35,7 +34,7 @@ import { VentasModule } from './ventas/ventas.module';
 import { ContextoSolicitudMiddleware } from './utils/contexto-solicitud';
 
 @Module({
-  imports: [PrismaModule, PuntoVentaModule, UsuariosModule, PerfilesModule, UsuarioPerfilModule, PermisoPerfilModule, PermisosModule, AuditoriasModule, EventosModule, EntradasModule, ClientesModule, OrdenCompraModule, TicketEventoModule, ReembolsosModule, AccesosModule, ImagenEventoModule, ProductosModule, ProductoEventoModule, VentaBuffetModule, VentaPuertaModule, RubrosModule, ProveedoresModule, MovimientoFinancieroModule, AuthModule, FuentesIngresoModule, ComprasModule, RendicionesModule, EntregasModule, MercadoPagoModule, InformesModule, VentasModule],
+  imports: [PrismaModule, PuntoVentaModule, UsuariosModule, PerfilesModule,PermisoPerfilModule, PermisosModule, AuditoriasModule, EventosModule, EntradasModule, ClientesModule, OrdenCompraModule, TicketEventoModule, ReembolsosModule, AccesosModule, ImagenEventoModule, ProductosModule, ProductoEventoModule, VentaBuffetModule, VentaPuertaModule, RubrosModule, ProveedoresModule, MovimientoFinancieroModule, AuthModule, FuentesIngresoModule, ComprasModule, RendicionesModule, EntregasModule, MercadoPagoModule, InformesModule, VentasModule],
   controllers: [AppController],
   providers: [AppService],
 })

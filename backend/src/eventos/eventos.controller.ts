@@ -1,10 +1,10 @@
-import { Controller, Get, Put, Post, Delete, Param, Body, UseGuards } from '@nestjs/common';
+import { Controller, Get, Put, Post, Delete, Param, Body, UseGuards, NotFoundException } from '@nestjs/common';
 import { EventosService } from './eventos.service';
 import { JornadasService } from '../jornadas/jornadas.service';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { CreateEventoDto } from './dtos/create.evento.dto';
-import { Permisos } from '../auth/decorators/permisos.decorator';
+import { AlgunPermiso, PERMISOS_PARA_VER_JORNADAS, Permisos } from '../auth/decorators/permisos.decorator';
 import { UpdateEventoDto } from './dtos/update.evento.dto';
 import { CreateJornadaDto } from '../jornadas/dtos/create.jornada.dto';
 import { CreateJornadasLoteDto } from '../jornadas/dtos/create.jornadas-lote.dto';
@@ -23,7 +23,8 @@ export class EventosController {
         return this.eventosService.findAll();
     }
 
-    @Permisos('eventos.ver')
+    // La pide también Operaciones (ver PERMISOS_PARA_VER_JORNADAS)
+    @AlgunPermiso(...PERMISOS_PARA_VER_JORNADAS)
     @Get('publicados')
     findAllPublicados() {
         return this.eventosService.findAllPublicados();
@@ -38,8 +39,10 @@ export class EventosController {
 
     @Permisos('eventos.ver')
     @Get(':id')
-    findOne(@Param('id', ParseIdPipe) id: number) {
-        return this.eventosService.findOne(id);
+    async findOne(@Param('id', ParseIdPipe) id: number) {
+        const evento = await this.eventosService.findOne(id);
+        if (!evento) throw new NotFoundException('No existe el evento');
+        return evento;
     }
 
     // El estado de cada jornada (publicar, cancelar, etc.) se maneja en JornadasController

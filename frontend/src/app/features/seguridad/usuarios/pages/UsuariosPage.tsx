@@ -14,18 +14,22 @@ import type { Usuario } from "../../../../services/usuariosService.ts";
 import { columnasUsuario } from "../usuarios.columns.ts";
 import { useAuth } from "../../../../context/AuthContext";
 import { getPerfiles, type Perfil } from "../../../../services/perfilesService.ts";
+import RequierePermiso from "../../../../ui/navegacion/RequierePermiso";
 
 // ── TIPOS ────────────────────────────────────────────────────────────────────
 
 type ModalUsuarios = "crearUsuario" | "editarUsuario" | "eliminarUsuario" | null;
 
 // ── COMPONENTE PRINCIPAL ─────────────────────────────────────────────────────
-const UsuariosPage = () => {
+const Usuarios = () => {
     // El usuario logueado no puede eliminarse a sí mismo (el backend también lo impide)
     const { user, puede } = useAuth();
     // Con ?crear=1 (el botón "Crear usuario" del panel de Seguridad) se abre directo el alta
     const [params] = useSearchParams();
-    const [activarModal, setActivarModal] = useState<ModalUsuarios>(() => (params.get("crear") ? "crearUsuario" : null));
+    const [activarModal, setActivarModal] = useState<ModalUsuarios>(() =>
+        params.get("crear") && puede("usuarios.crear") ? "crearUsuario" : null);
+    // Sin perfiles.ver no se piden los perfiles: el servidor lo negaría y quedaría un error en pantalla
+    const puedeVerPerfiles = puede("perfiles.ver");
     const [usuarios, setUsuarios] = useState<Usuario[]>([]);
     const [error, setError] = useState("");
     const [usuarioSeleccionado, setUsuarioSeleccionado] = useState<Usuario | null>(null);
@@ -44,6 +48,7 @@ const UsuariosPage = () => {
     }, []);
 
     useEffect(() => {
+        if (!puedeVerPerfiles) return;
         getPerfiles()
             .then((response) => {
                 setPerfiles(response);
@@ -51,7 +56,7 @@ const UsuariosPage = () => {
             .catch(() => {
                 setError("No se pudieron cargar los perfiles.");
             });
-    }, []);
+    }, [puedeVerPerfiles]);
     
     const usuariosFiltrados = useMemo(
         () => aplicarFiltrosUsuarios(usuarios, filtros),
@@ -64,7 +69,6 @@ const UsuariosPage = () => {
         - Editar: hace falta usuarios.editar, y a un administrador solo lo edita otro administrador.
         - Eliminar: hace falta usuarios.eliminar, nadie se elimina a sí mismo, y a un
           administrador solo lo elimina otro administrador.
-        (El backend además exige, al editar, tener todos los permisos del otro.)
     */
     const esAdministrador = (u: Usuario) => u.perfiles.some((p) => p.perfil.esAdministrador);
     const soyAdministrador = usuarios.some((u) => u.id === user?.id && esAdministrador(u));
@@ -79,11 +83,11 @@ const UsuariosPage = () => {
                 icono={<Shield />}
                 seccion="Seguridad"
                 titulo="Usuarios"
-                acciones={
+                acciones={puede("usuarios.crear") ? (
                     <Btn onClick={() => setActivarModal("crearUsuario")}>
                         + Crear Usuario
                     </Btn>
-                }
+                ) : undefined}
             />
 
             {/* ── CONTENIDO PRINCIPAL ───────────────────────────────────────── */}
@@ -106,7 +110,8 @@ const UsuariosPage = () => {
                 <GenericTable<Usuario>
                     columns={columnasUsuario}
                     data={usuariosFiltrados}
-                    actions={(row) => (
+                    // Sin permiso para editar ni eliminar no hay columna de acciones
+                    actions={!puede("usuarios.editar") && !puede("usuarios.eliminar") ? undefined : (row) => (
                         // flex + gap reemplaza el mr-2 hardcodeado
                         <div className="grid grid-cols-2 gap-2">
                             {puedeEditar(row) && <Btn
@@ -172,6 +177,12 @@ const UsuariosPage = () => {
         </main>
     );
 };
+
+const UsuariosPage = () => (
+    <RequierePermiso permiso="usuarios.ver">
+        <Usuarios />
+    </RequierePermiso>
+);
 
 export default UsuariosPage;
                                 

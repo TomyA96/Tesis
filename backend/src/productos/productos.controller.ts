@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Param, Body, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Param, Body, UseGuards, NotFoundException } from '@nestjs/common';
 import { ProductosService } from './productos.service';
 import { CreateProductoDto } from './dtos/create.producto.dto';
 import { UpdateProductoDto } from './dtos/update.producto.dto';
@@ -20,8 +20,10 @@ export class ProductosController {
 
     @Permisos('productos.ver')
     @Get(':id')
-    findOne(@Param('id', ParseIdPipe) id: number) {
-        return this.productosService.findOne(id)
+    async findOne(@Param('id', ParseIdPipe) id: number) {
+        const producto = await this.productosService.findOne(id);
+        if (!producto) throw new NotFoundException('No existe el producto');
+        return producto;
     }
 
     @Permisos('productos.crear')

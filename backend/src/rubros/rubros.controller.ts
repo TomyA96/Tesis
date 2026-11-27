@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Param, Body, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Param, Body, UseGuards, NotFoundException } from '@nestjs/common';
 import { RubrosService } from './rubros.service';
 import { CreateRubroDto } from './dtos/create.rubro.dto';
 import { UpdateRubroDto } from './dtos/update.rubro.dto';
@@ -20,8 +20,10 @@ export class RubrosController {
 
     @Permisos('rubros.ver')
     @Get(':id')
-    findOne(@Param('id', ParseIdPipe) id: number) {
-        return this.rubrosService.findOne(id)
+    async findOne(@Param('id', ParseIdPipe) id: number) {
+        const rubro = await this.rubrosService.findOne(id);
+        if (!rubro) throw new NotFoundException('No existe el rubro');
+        return rubro;
     }
 
     @Permisos('rubros.crear')

@@ -7,10 +7,10 @@ type KpiBoxProps = {
 };
 
 const estilos = {
-  default: "from-blue-50 to-white text-blue-700 ring-blue-100",
-  success: "from-emerald-50 to-white text-emerald-700 ring-emerald-100",
-  warning: "from-amber-50 to-white text-amber-700 ring-amber-100",
-  danger: "from-rose-50 to-white text-rose-700 ring-rose-100",
+  default: "from-blue-50 to-white dark:from-[#14284a] dark:to-[#151d2e] text-blue-700 ring-blue-100",
+  success: "from-emerald-50 to-white dark:from-[#0f2e24] dark:to-[#151d2e] text-emerald-700 ring-emerald-100",
+  warning: "from-amber-50 to-white dark:from-[#33270d] dark:to-[#151d2e] text-amber-700 ring-amber-100",
+  danger: "from-rose-50 to-white dark:from-[#3a1620] dark:to-[#151d2e] text-rose-700 ring-rose-100",
 };
 
 const KpiBox = ({

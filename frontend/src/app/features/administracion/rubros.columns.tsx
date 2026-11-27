@@ -15,11 +15,6 @@ export const colorTipoRubro: Record<TipoRubro, ColorEtiqueta> = {
 
 export const columnasRubros: Column<Rubro>[] = [
     {
-        key: "id",
-        label: "#",
-        render: (value) => String(value).padStart(3, "0"),
-    },
-    {
         key: "nombre",
         label: "Rubro",
     },

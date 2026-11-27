@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Param, Body, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Param, Body, UseGuards, NotFoundException } from '@nestjs/common';
 import { ProveedoresService } from './proveedores.service';
 import { CreateProveedorDto } from './dtos/create.proveedor.dto';
 import { UpdateProveedorDto } from './dtos/update.proveedor.dto';
@@ -20,8 +20,10 @@ export class ProveedoresController {
 
     @Permisos('proveedores.ver')
     @Get(':id')
-    findOne(@Param('id', ParseIdPipe) id: number) {
-        return this.proveedoresService.findOne(id)
+    async findOne(@Param('id', ParseIdPipe) id: number) {
+        const proveedor = await this.proveedoresService.findOne(id);
+        if (!proveedor) throw new NotFoundException('No existe el proveedor');
+        return proveedor;
     }
 
     @Permisos('proveedores.crear')

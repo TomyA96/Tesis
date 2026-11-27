@@ -29,6 +29,8 @@ import {
 import { coloresEstadoEvento } from "../eventos.columns";
 import { nombreJornada } from "../utils/jornadaForm";
 import { fechaCortaConDia } from "../../../utils/zonaHoraria";
+import SiPuede from "../../../ui/navegacion/SiPuede";
+import { useAuth } from "../../../context/AuthContext";
 
 // Las acciones que piden confirmación (reprogramar tiene su propio modal con formulario)
 type AccionJornada =
@@ -45,6 +47,9 @@ type AccionJornada =
 const JornadaPage = () => {
   const { idEvento, idJornada } = useParams();
   const navigate = useNavigate();
+  const { puede } = useAuth();
+  // Sin entradas.ver no se piden los lotes ni se muestra su lista
+  const veEntradas = puede("entradas.ver");
 
   const [evento, setEvento] = useState<Evento | null>(null);
   const [faltantes, setFaltantes] = useState<string[]>([]);
@@ -61,13 +66,13 @@ const JornadaPage = () => {
       getEvento(idEv),
       // Sin revisión la pantalla sirve igual: solo no muestra lo que falta
       getRevisionPublicacion(idEv).catch(() => []),
-      getEntradasDeJornada(idJor),
+      veEntradas ? getEntradasDeJornada(idJor) : Promise.resolve([]),
     ]);
     setEvento(eventoBuscado);
     setFaltantes(revision.find((r) => r.id === idJor)?.faltantes ?? []);
     setEntradas(entradasBuscadas);
     setVersion((v) => v + 1);
-  }, []);
+  }, [veEntradas]);
 
   useEffect(() => {
     setEvento(null);
@@ -211,46 +216,54 @@ const JornadaPage = () => {
               </div>
 
               {puedeEditar && !editando && (
-                <Btn
-                  variant="outline"
-                  size="sm"
-                  className="w-fit"
-                  onClick={() => setEditando(true)}
-                >
-                  Editar
-                </Btn>
+                <SiPuede permiso="eventos.editar">
+                    <Btn
+                      variant="outline"
+                      size="sm"
+                      className="w-fit"
+                      onClick={() => setEditando(true)}
+                    >
+                      Editar
+                    </Btn>
+                </SiPuede>
               )}
             </div>
 
             <div className="flex w-28 shrink-0 flex-col gap-2 empty:hidden">
               {puedePublicar && (
-                <Btn
-                  variant="success"
-                  size="sm"
-                  disabled={faltantes.length > 0}
-                  title={
-                    faltantes.length > 0
-                      ? "Completá lo que falta para poder publicarla"
-                      : undefined
-                  }
-                  onClick={() => setAccion("publicar")}
-                >
-                  Publicar
-                </Btn>
+                <SiPuede permiso="eventos.publicar">
+                    <Btn
+                      variant="success"
+                      size="sm"
+                      disabled={faltantes.length > 0}
+                      title={
+                        faltantes.length > 0
+                          ? "Completá lo que falta para poder publicarla"
+                          : undefined
+                      }
+                      onClick={() => setAccion("publicar")}
+                    >
+                      Publicar
+                    </Btn>
+                </SiPuede>
               )}
               {estado === "Activo" && (
-                <Btn
-                  variant="warning"
-                  size="sm"
-                  onClick={() => setAccion("suspender")}
-                >
-                  Suspender
-                </Btn>
+                <SiPuede permiso="eventos.concluir">
+                    <Btn
+                      variant="warning"
+                      size="sm"
+                      onClick={() => setAccion("suspender")}
+                    >
+                      Suspender
+                    </Btn>
+                </SiPuede>
               )}
               {estado === "Suspendido" && (
-                <Btn size="sm" onClick={() => setReprogramando(true)}>
-                  Reprogramar
-                </Btn>
+                <SiPuede permiso="eventos.publicar">
+                    <Btn size="sm" onClick={() => setReprogramando(true)}>
+                      Reprogramar
+                    </Btn>
+                </SiPuede>
               )}
               {/*
                 Finalizar es "ya se realizó": solo aparece desde su hora de
@@ -260,31 +273,37 @@ const JornadaPage = () => {
                 backend aplica las mismas reglas.
               */}
               {(estado === "Activo" || estado === "Suspendido") && enCurso && (
-                <Btn
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => setAccion("finalizar")}
-                >
-                  Finalizar
-                </Btn>
+                <SiPuede permiso="eventos.concluir">
+                    <Btn
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setAccion("finalizar")}
+                    >
+                      Finalizar
+                    </Btn>
+                </SiPuede>
               )}
               {((estado === "Activo" && !enCurso) || estado === "Suspendido") && (
-                <Btn
-                  variant="danger"
-                  size="sm"
-                  onClick={() => setAccion("cancelar")}
-                >
-                  Cancelar
-                </Btn>
+                <SiPuede permiso="eventos.concluir">
+                    <Btn
+                      variant="danger"
+                      size="sm"
+                      onClick={() => setAccion("cancelar")}
+                    >
+                      Cancelar
+                    </Btn>
+                </SiPuede>
               )}
               {puedeEliminar && (
-                <Btn
-                  variant="danger"
-                  size="sm"
-                  onClick={() => setAccion("eliminar")}
-                >
-                  Eliminar
-                </Btn>
+                <SiPuede permiso="eventos.eliminar">
+                    <Btn
+                      variant="danger"
+                      size="sm"
+                      onClick={() => setAccion("eliminar")}
+                    >
+                      Eliminar
+                    </Btn>
+                </SiPuede>
               )}
             </div>
           </div>
@@ -347,15 +366,17 @@ const JornadaPage = () => {
       </div>
 
       {/* ── ENTRADAS (columna derecha) ───────────────────────────────── */}
-      <ListaEntradas
-        entradas={entradas}
-        estadoEvento={estado}
-        idEvento={evento.id}
-        idJornada={jornada.id}
-        capacidad={jornada.capacidad}
-        // Una entrada nueva puede cambiar lo que falta para publicar: se recarga todo
-        onEntradaGuardada={recargar}
-      />
+      <SiPuede permiso="entradas.ver">
+        <ListaEntradas
+          entradas={entradas}
+          estadoEvento={estado}
+          idEvento={evento.id}
+          idJornada={jornada.id}
+          capacidad={jornada.capacidad}
+          // Una entrada nueva puede cambiar lo que falta para publicar: se recarga todo
+          onEntradaGuardada={recargar}
+        />
+      </SiPuede>
 
       {/* ── VENTANAS ─────────────────────────────────────────────────── */}
       {accion && (

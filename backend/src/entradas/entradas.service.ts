@@ -65,7 +65,7 @@ export class EntradasService {
         return this.prisma.entrada.findUnique({ where: { id } });
     }
 
-    private auditar(db: Prisma.TransactionClient, codigo: CodigoAccion, idEntrada: number, descripcion: string) {
+    private auditar(db: Prisma.TransactionClient, codigo: CodigoAccion, idEntrada: number, descripcion: string | null) {
         return registrarAuditoria(db, { codigo, descripcion, tabla: 'Entradas', idRegistro: idEntrada });
     }
 

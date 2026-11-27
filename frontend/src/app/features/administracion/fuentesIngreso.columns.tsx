@@ -11,11 +11,6 @@ const colorEstadoFuente: Record<EstadoFuenteIngreso, ColorEtiqueta> = {
 
 export const columnasFuentesIngreso: Column<FuenteIngreso>[] = [
     {
-        key: "id",
-        label: "#",
-        render: (value) => String(value).padStart(3, "0"),
-    },
-    {
         key: "nombre",
         label: "Fuente",
     },

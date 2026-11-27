@@ -1,0 +1,175 @@
+From: Eventos <prueba@ejemplo.com>
+To: cliente@ejemplo.com
+Subject: Tus entradas para Fiesta del Pueblo
+Message-ID: <5dc71344-4bc7-9998-2177-00e94263c969@ejemplo.com>
+Date: Sat, 21 Nov 2026 20:37:35 +0000
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="--_NmP-fb682f9c9f3cbe20-Part_1"
+
+----_NmP-fb682f9c9f3cbe20-Part_1
+Content-Type: multipart/related; type="text/html";
+ boundary="--_NmP-fb682f9c9f3cbe20-Part_2"
+
+----_NmP-fb682f9c9f3cbe20-Part_2
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+
+        <div style=3D"font-family:Arial,sans-serif;max-width:520px;margin:=
+auto;color:#222">
+            <h2>=C2=A1Gracias por tu compra, Juan =
+&lt;P=C3=A9rez&gt;!</h2>
+            <p>Estas son tus entradas para =
+<strong>Fiesta del Pueblo</strong> (orden #42).
+            Mostr=C3=A1 el =
+QR de cada una en la puerta, desde el celular o impreso. Tambi=C3=A9n van =
+en el PDF adjunto.</p>
+            <p style=3D"color:#a00">Cada QR sirve =
+para un solo ingreso: no lo compartas.</p>
+           =20
+            <div style=3D"border:1px solid #ddd;border-radius:8px;padding:1=
+6px;margin:16px 0;text-align:center">
+                <div =
+style=3D"font-size:16px;font-weight:bold">General =C2=B7 #0001</div>
+                <div style=3D"color:#555">S=C3=A1bado =E2=80=94 12/12/2026,=
+ 08:00 p. m.</div>
+                <div style=3D"color:#555">Plaza =
+Central</div>
+                <img src=3D"cid:qr-1" alt=3D"C=C3=B3digo QR =
+de la entrada 1" width=3D"220" height=3D"220" style=3D"margin-top:12px" />
+            </div>
+            <div style=3D"border:1px solid =
+#ddd;border-radius:8px;padding:16px;margin:16px 0;text-align:center">
+                <div style=3D"font-size:16px;font-weight:bold">VIP =C2=B7 =
+#0007</div>
+                <div style=3D"color:#555">13/12/2026, 08:00 p. =
+m.</div>
+                <div style=3D"color:#555">Plaza Central</div>
+                <img src=3D"cid:qr-2" alt=3D"C=C3=B3digo QR de la entrada =
+2" width=3D"220" height=3D"220" style=3D"margin-top:12px" />
+            </div>
+            <p>Si no ves los QR, pod=C3=A9s abrir tus =
+entradas en <a href=3D"http://localhost:5173/compra/resultado?=
+orden=3D42&amp;clave=3Dabc">este enlace</a>.</p>
+        </div>
+----_NmP-fb682f9c9f3cbe20-Part_2
+Content-Type: image/png; name=qr-0001.png
+Content-ID: <qr-1>
+Content-Transfer-Encoding: base64
+Content-Disposition: inline; filename=qr-0001.png
+
+iVBORw0KGgoAAAANSUhEUgAAAHQAAAB0CAYAAABUmhYnAAAAAklEQVR4AewaftIAAAK3SURBVO3B
+QW7kQAwEwSxC//9y7hx5EtCQxmsTjIgfrDGKNUqxRinWKMUapVijFGuUYo1SrFGKNUqxRinWKMUa
+pVijFGuUYo1y8VASfpLKnSR0Kl0SOpU7SfhJKk8Ua5RijVKsUS5epvKmJNxJQqfSJeFNKm9KwpuK
+NUqxRinWKBdfloQTKidUuiR0KneS0KmcSMIJlW8q1ijFGqVYo1wMl4ROpVOZpFijFGuUYo1y8ccl
+4UQS7qj8ZcUapVijFGuUiy9T+SaVE0noVJ5Q+U2KNUqxRinWKBcvS8JPSkKn0iWhU+mS0KncScJv
+VqxRijVKsUaJHwyWhE5lsmKNUqxRijXKxUNJ6FS6JHQqXRI6lS4JncqbktCpnEhCp3InCZ3Km4o1
+SrFGKdYo8YMHkvBNKl0SOpUuCSdUuiR0Kl0SOpUnktCpPFGsUYo1SrFGufhlVLokdCpdEu6odEk4
+kYQTSfifijVKsUYp1ijxg18kCZ3KnSR8k0qXhDsq/1OxRinWKMUa5eJlSTihcicJT6h0SehUuiR0
+SbijciIJd1SeKNYoxRqlWKPED/6wJJxQOZGEOypdEu6odEnoVJ4o1ijFGqVYo8QPHkjCT1J5UxI6
+lRNJeJPKE8UapVijFGuUi5epvCkJTyShU+lU7iShU+lUTiThm4o1SrFGKdYoF1+WhBMqJ5LQqZxI
+QqdyIgmdyv9UrFGKNUqxRrn441S6JHQqXRI6lS4Jnco3qbypWKMUa5RijXLxxyXhm5LQqZxIQqfS
+JaFTeaJYoxRrlGKNcvFlKt+k8kQS7qjcUemS0Kl0SehU3lSsUYo1SrFGuXhZEn5SEjqVEypdErok
+3FHpVE4koVN5olijFGuUYo0SP1hjFGuUYo1SrFGKNUqxRinWKMUapVijFGuUYo1SrFGKNUqxRinW
+KMUa5R/9sRLs4lCdBwAAAABJRU5ErkJggg==
+----_NmP-fb682f9c9f3cbe20-Part_2
+Content-Type: image/png; name=qr-0007.png
+Content-ID: <qr-2>
+Content-Transfer-Encoding: base64
+Content-Disposition: inline; filename=qr-0007.png
+
+iVBORw0KGgoAAAANSUhEUgAAAHQAAAB0CAYAAABUmhYnAAAAAklEQVR4AewaftIAAAKXSURBVO3B
+QY7rWg4FwTyE9r/l7Jo1RxcQJPt9E4yIf1hjFGuUYo1SrFGKNUqxRinWKMUapVijFGuUYo1SrFGK
+NUqxRinWKMUa5eKhJHyTSpeEJ1ROkvBNKk8Ua5RijVKsUS5epvKmJHxSEjqVE5U3JeFNxRqlWKMU
+a5SLD0vCHSqfpPKmJNyh8knFGqVYoxRrlIsfp9IloVM5SUKn8suKNUqxRinWKBc/Lgnr/4o1SrFG
+KdYoFx+m8kkqXRJOkvAmlf+SYo1SrFGKNcrFy5LwTUnoVLokdCpdEu5Iwn9ZsUYp1ijFGiX+YbAk
+3KHyy4o1SrFGKdYoFw8loVM5ScK/pNIloUtCp3KShE6lS8IdKk8Ua5RijVKsUS4eUumScKJykoRO
+5Ykk3KHSJaFTOUnCHSpvKtYoxRqlWKNcPJSETqVLwkkSOpUuCZ1Kl4ROpVM5UemS8IRKl4STJHQq
+TxRrlGKNUqxR4h++KAmdyhNJOFHpktCpfFISTlTeVKxRijVKsUa5eCgJnUqXhE7lJAl3qHRJ6JLQ
+qdyRhE7lJAmdykkSOpUnijVKsUYp1ijxDz8sCScqXRJOVH5ZsUYp1ijFGuXioSR8k8oTKl0SuiR8
+ksonFWuUYo1SrFEuXqbypiQ8kYQnVO5Iwr9UrFGKNUqxRrn4sCTcofIvqXRJOFE5UemScKLyRLFG
+KdYoxRrlYh2pdEk4UemS0Kl8UrFGKdYoxRrl4sepdEnoVJ5IwkkS7kjCicoTxRqlWKMUa5SLD1P5
+JUm4Q+UkCd9UrFGKNUqxRrl4WRK+KQmdykkSOpVO5U0q31SsUYo1SrFGiX9YYxRrlGKNUqxRijVK
+sUYp1ijFGqVYoxRrlGKNUqxRijVKsUYp1ijFGuV/Dmns9J5rTzMAAAAASUVORK5CYII=
+----_NmP-fb682f9c9f3cbe20-Part_2--
+
+----_NmP-fb682f9c9f3cbe20-Part_1
+Content-Type: application/pdf; name=entradas-orden-42.pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename=entradas-orden-42.pdf
+
+JVBERi0xLjMKJf////8KNyAwIG9iago8PAovVHlwZSAvUGFnZQovUGFyZW50IDEgMCBSCi9NZWRp
+YUJveCBbMCAwIDMwMCAzMDBdCi9Db250ZW50cyA1IDAgUgovUmVzb3VyY2VzIDYgMCBSCi9Vc2Vy
+VW5pdCAxCj4+CmVuZG9iago2IDAgb2JqCjw8Ci9Qcm9jU2V0IFsvUERGIC9UZXh0IC9JbWFnZUIg
+L0ltYWdlQyAvSW1hZ2VJXQovRm9udCA8PAovRjIgOCAwIFIKL0YxIDEwIDAgUgo+PgovWE9iamVj
+dCA8PAovSTEgOSAwIFIKPj4KL0NvbG9yU3BhY2UgPDwKPj4KPj4KZW5kb2JqCjUgMCBvYmoKPDwK
+L0xlbmd0aCAxODgKL0ZpbHRlciAvRmxhdGVEZWNvZGUKPj4Kc3RyZWFtCnicfY/NSkNBDIX38xR5
+AacnyeRkLpQupAq6E2Ynrq7eXZG+/0a8/REVSiCEQ8j3RQUCuVOBOCDzoRyL/svuxzlUSVYwxJgV
+SRmHsnk00S5jKa/bRk6M9GxUAxuDsyGQwaDtRCFbzlx2gjcZz+VhlJdyLAacmN9DQCxW7OZJZf+5
+btx0mrJONGlavberkp2UzB1rqcHeDa5utpy7Odycf3RuwtR6Te1i/YemV1pLBj8YeXlWOf+6/gUs
+REpuCmVuZHN0cmVhbQplbmRvYmoKMTMgMCBvYmoKPDwKL1R5cGUgL1BhZ2UKL1BhcmVudCAxIDAg
+UgovTWVkaWFCb3ggWzAgMCAzMDAgMzAwXQovQ29udGVudHMgMTEgMCBSCi9SZXNvdXJjZXMgMTIg
+MCBSCi9Vc2VyVW5pdCAxCj4+CmVuZG9iagoxMiAwIG9iago8PAovUHJvY1NldCBbL1BERiAvVGV4
+dCAvSW1hZ2VCIC9JbWFnZUMgL0ltYWdlSV0KL0ZvbnQgPDwKL0YyIDggMCBSCi9GMSAxMCAwIFIK
+Pj4KL1hPYmplY3QgPDwKL0kyIDE0IDAgUgo+PgovQ29sb3JTcGFjZSA8PAo+Pgo+PgplbmRvYmoK
+MTEgMCBvYmoKPDwKL0xlbmd0aCAxODMKL0ZpbHRlciAvRmxhdGVEZWNvZGUKPj4Kc3RyZWFtCnic
+fY7BSgNBEETv8xX1A06qq6d7diHkICroTZibeFrZWwj5/4u4kYgKoS5F0fR7BoK4MxBOYjmWc7F/
+2/34Hg09KzOg7JU9MY5l9yTYhLGWt33LnDO695YmZsvIRQz2yEgdYMQ+l1wP4DvGS3kc5bWci8gL
+86sEodiwu2fh4bRd3HSae51TaFZ9alclXZTkzi1d1Ifo5q7VzaXV5XR5/tG5CbPG6pqg6YdmV1pk
+m4O//n0CLURHSgplbmRzdHJlYW0KZW5kb2JqCjE2IDAgb2JqCihQREZLaXQpCmVuZG9iagoxNyAw
+IG9iagooUERGS2l0KQplbmRvYmoKMTggMCBvYmoKKEQ6MjAyNjExMjEyMDM3MzVaKQplbmRvYmoK
+MTUgMCBvYmoKPDwKL1Byb2R1Y2VyIDE2IDAgUgovQ3JlYXRvciAxNyAwIFIKL0NyZWF0aW9uRGF0
+ZSAxOCAwIFIKPj4KZW5kb2JqCjEwIDAgb2JqCjw8Ci9UeXBlIC9Gb250Ci9CYXNlRm9udCAvSGVs
+dmV0aWNhCi9TdWJ0eXBlIC9UeXBlMQovRW5jb2RpbmcgL1dpbkFuc2lFbmNvZGluZwo+PgplbmRv
+YmoKOCAwIG9iago8PAovVHlwZSAvRm9udAovQmFzZUZvbnQgL0hlbHZldGljYS1Cb2xkCi9TdWJ0
+eXBlIC9UeXBlMQovRW5jb2RpbmcgL1dpbkFuc2lFbmNvZGluZwo+PgplbmRvYmoKNCAwIG9iago8
+PAo+PgplbmRvYmoKMyAwIG9iago8PAovVHlwZSAvQ2F0YWxvZwovUGFnZXMgMSAwIFIKL05hbWVz
+IDIgMCBSCj4+CmVuZG9iagoxIDAgb2JqCjw8Ci9UeXBlIC9QYWdlcwovQ291bnQgMgovS2lkcyBb
+NyAwIFIgMTMgMCBSXQo+PgplbmRvYmoKMiAwIG9iago8PAovRGVzdHMgPDwKICAvTmFtZXMgWwpd
+Cj4+Cj4+CmVuZG9iagoxOSAwIG9iago8PAovVHlwZSAvWE9iamVjdAovU3VidHlwZSAvSW1hZ2UK
+L0hlaWdodCAxMTYKL1dpZHRoIDExNgovQml0c1BlckNvbXBvbmVudCA4Ci9GaWx0ZXIgL0ZsYXRl
+RGVjb2RlCi9Db2xvclNwYWNlIC9EZXZpY2VHcmF5Ci9EZWNvZGUgWzAgMV0KL0xlbmd0aCAzNgo+
+PgpzdHJlYW0KeJztwYEAAAAAwyB/6l3hAFUBAAAAAAAAAAAAAAAAfAYgOl59CmVuZHN0cmVhbQpl
+bmRvYmoKOSAwIG9iago8PAovVHlwZSAvWE9iamVjdAovU3VidHlwZSAvSW1hZ2UKL0JpdHNQZXJD
+b21wb25lbnQgOAovV2lkdGggMTE2Ci9IZWlnaHQgMTE2Ci9GaWx0ZXIgL0ZsYXRlRGVjb2RlCi9D
+b2xvclNwYWNlIC9EZXZpY2VSR0IKL1NNYXNrIDE5IDAgUgovTGVuZ3RoIDYzMAo+PgpzdHJlYW0K
+eJztlUFyI0EMw/L/T2df0FukJUxPxcBxqiWR8MG/vyIiIiIiIiIiIiLyF/gBSG4l32/l3OLJzKc3
+7Sydc4snM5/etLN0zi2ezHx6087SObfYutV6a/vSOQl0y6FbDt1ytN1bh1tvnsy5hW45dMuhW45b
+btuOutXtrcy65TLrdjdzsofen+whoDMne+j9yR4COnOyh96f7CGgMyd76P3JHoKtW5M9yewbct66
+pVvulm65W7r9/60tki6T70ROAjoz8Z3ISUBnJr4TOQnozMR3Iudf4hs63kK3HLrl+Aa3yX/H5PvW
+3XbPZOcWuuXQLYduOX6WSLoQeyZ9e1uf35qQ5Cf2TPr2tj6/NSHJT+yZ9O1tfX5rQpKf2DPp29v6
+/NaTPiezk/enWYI2T9Ir2T+Znbw/zRK0eZJeyf7J7OT9aZagzZP0SvZPZifvT7NvI8nZ9p04fKT0
+Q+iWQ7ccus3Z6jjZM8nT9lrSFjFx0nLaM8nT9lrSFjFx0nLaM8nT9lrSFjFx0nLaM8nT9lrSdo0n
+/bRvtrs+jW45dMvxzW6T7i1beej8k5x0NiJzu+dWTjobkbndcysnnY3I3O65lZPosrWHfn+a1e1u
+Tt1yOXXL5Xyb21Oe5P0bviddSlU1uuXQLYduOWi37a2tne0bAt1y6JZDtxy02zfMJt8J2l63/Gw5
+PH0naHvd8rPl8PSdoO11y8+Ww9N3gq1bkz3nX6/b+QafxF3d5nme3KNbbs83uN2i7ZXMJrfajgNt
+EQOFUd+kSzKb3Go7DrRFDBRGfZMuyWxyq+040BYxUBj1Tboks8mttuNAm4iIiIiIiIiIiIi8iH8j
++YO/CmVuZHN0cmVhbQplbmRvYmoKMjAgMCBvYmoKPDwKL1R5cGUgL1hPYmplY3QKL1N1YnR5cGUg
+L0ltYWdlCi9IZWlnaHQgMTE2Ci9XaWR0aCAxMTYKL0JpdHNQZXJDb21wb25lbnQgOAovRmlsdGVy
+IC9GbGF0ZURlY29kZQovQ29sb3JTcGFjZSAvRGV2aWNlR3JheQovRGVjb2RlIFswIDFdCi9MZW5n
+dGggMzYKPj4Kc3RyZWFtCnic7cGBAAAAAMMgf+pd4QBVAQAAAAAAAAAAAAAAAHwGIDpefQplbmRz
+dHJlYW0KZW5kb2JqCjE0IDAgb2JqCjw8Ci9UeXBlIC9YT2JqZWN0Ci9TdWJ0eXBlIC9JbWFnZQov
+Qml0c1BlckNvbXBvbmVudCA4Ci9XaWR0aCAxMTYKL0hlaWdodCAxMTYKL0ZpbHRlciAvRmxhdGVE
+ZWNvZGUKL0NvbG9yU3BhY2UgL0RldmljZVJHQgovU01hc2sgMjAgMCBSCi9MZW5ndGggNTU0Cj4+
+CnN0cmVhbQp4nO2QQW7EMAzE+v9Pt9cCTQoNNEx2N+TRsGWK398iIiIiIiIiIiIi8gl8AWzm3+Vp
+W87TtpynbTlPui0xp7U77UlgWw7bctiWY9OEmHOXJwHtnM65y5OAdk7n3OVJQDunc+7yJLjSeXPH
+tra9y9m2nLNtu86Tt+kcwpOAdp68TecQngS08+RtOofwJKCdJ2/TOYQnQeuvVje6iW1tm86xLTfn
+yW1bTHbZnBOeBLQzcU54EtDOxDnhSUA7E+eE5yfx5N1pbMthW44ntJ3sMumwYfJX6p/+S5D6E0z+
+Sv3TfwlSf4LJX6l/+i9B6k8w+Sv1T/+lae2V/tU6f7WeE8/J/c1frXPb/v/Wtn/vb/5qnb9aW2LH
+yXnqRjRPfTb+V56nbra1bepGnKdu79h2wl19Ws6v1vM3tuWwLYdt9w6T87M7acN039Rnc6eFbTls
+y2Hb94Vu/mRsy2Fbjie3Pdtrw2T+XT5XQu+S7kv7XAm9S7ov7XMl9C7pvrTPlbQc0rZEH9vatjXH
+trYl2DRpzUnntxyqIQ/YNGnNSee3HKohD9g0ac1J57ccqiEP2DRpzUnntxyqIQ/YNGnNSXdv3aGx
+LYdtOWzLQbdN70zetkgdNs7pLpM56Z3J2xapw8Y53WUyJ70zedsiddg4p7tM5qR3Jm9bpA4bZ3pO
++temj23nM21r2zMHes6T27Y4mz9xoPe9Etty2JbDtiIiIiIiIiIiIiLy7vwAM+nEcAplbmRzdHJl
+YW0KZW5kb2JqCnhyZWYKMCAyMQowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDE0OTkgMDAwMDAg
+biAKMDAwMDAwMTU2MyAwMDAwMCBuIAowMDAwMDAxNDM3IDAwMDAwIG4gCjAwMDAwMDE0MTYgMDAw
+MDAgbiAKMDAwMDAwMDI3NCAwMDAwMCBuIAowMDAwMDAwMTMxIDAwMDAwIG4gCjAwMDAwMDAwMTUg
+MDAwMDAgbiAKMDAwMDAwMTMxNCAwMDAwMCBuIAowMDAwMDAxODMwIDAwMDAwIG4gCjAwMDAwMDEy
+MTYgMDAwMDAgbiAKMDAwMDAwMDc5OCAwMDAwMCBuIAowMDAwMDAwNjUzIDAwMDAwIG4gCjAwMDAw
+MDA1MzQgMDAwMDAgbiAKMDAwMDAwMjg2MyAwMDAwMCBuIAowMDAwMDAxMTQwIDAwMDAwIG4gCjAw
+MDAwMDEwNTQgMDAwMDAgbiAKMDAwMDAwMTA3OSAwMDAwMCBuIAowMDAwMDAxMTA0IDAwMDAwIG4g
+CjAwMDAwMDE2MTAgMDAwMDAgbiAKMDAwMDAwMjY0MyAwMDAwMCBuIAp0cmFpbGVyCjw8Ci9TaXpl
+IDIxCi9Sb290IDMgMCBSCi9JbmZvIDE1IDAgUgovSUQgWzxhNTNlYWM0YTQ5NzU4YWYwZmE2Yzgx
+ZGY1NjY2ZWIzNT4gPGE1M2VhYzRhNDk3NThhZjBmYTZjODFkZjU2NjZlYjM1Pl0KPj4Kc3RhcnR4
+cmVmCjM2MDEKJSVFT0YK
+----_NmP-fb682f9c9f3cbe20-Part_1--

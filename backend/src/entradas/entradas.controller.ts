@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Get, Post, Put, Delete, Param, Body, Query, UseGuards, Header, StreamableFile } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Post, Put, Delete, Param, Body, Query, UseGuards, Header, StreamableFile, NotFoundException } from '@nestjs/common';
 import { EstadoEntrada } from '@prisma/client';
 import { EntradasService } from './entradas.service';
 import { CreateEntradaDto } from './dtos/create.entrada.dto';
@@ -30,8 +30,10 @@ export class EntradasController {
 
     @Permisos('entradas.ver')
     @Get(':id')
-    findOne(@Param('id', ParseIdPipe) id: number) {
-        return this.entradasService.findOne(id)
+    async findOne(@Param('id', ParseIdPipe) id: number) {
+        const entrada = await this.entradasService.findOne(id);
+        if (!entrada) throw new NotFoundException('La entrada no existe');
+        return entrada;
     }
 
     @Permisos('entradas.crear')
