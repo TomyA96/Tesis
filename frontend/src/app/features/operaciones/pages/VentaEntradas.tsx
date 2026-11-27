@@ -11,6 +11,7 @@ import ImprimirTickets from "../componentes/ImprimirTickets";
 import { cn } from "../../../../lib/cn";
 import { formatPrecio } from "../../../utils/formatoPrecio";
 import { RUTAS } from "../../../constantes/Rutas";
+import { useAuth } from "../../../context/AuthContext";
 import type { Jornada } from "../../../services/jornadasService";
 import type { MedioPagoBuffet } from "../../../services/buffetService";
 import {
@@ -52,6 +53,9 @@ const tickets = (n: number) => `${n} ${n === 1 ? "ticket" : "tickets"}`;
 */
 const VentaEntradas = () => {
     const jornada = useOutletContext<Jornada>();
+    const { puede } = useAuth();
+    // Para configurar la boletería hay que abrir el evento y poder crear entradas
+    const puedeConfigurar = puede("eventos.ver") && puede("entradas.crear");
 
     const [estado, setEstado] = useState<EstadoBoleteria | null>(null);
     const [ventas, setVentas] = useState<VentasPuerta | null>(null);
@@ -96,13 +100,22 @@ const VentaEntradas = () => {
             <ContenedorDatos className="mx-6 flex flex-col items-center gap-3 p-10 text-center">
                 <Ticket className="h-10 w-10 text-slate-300" />
                 <h2 className="text-lg font-semibold text-gray-800">Falta configurar la boletería de esta jornada</h2>
-                <p className="max-w-md text-sm text-gray-500">
-                    Para vender entradas en la puerta, configurá el precio desde la pantalla del evento con el botón
-                    «Configurar boletería».
-                </p>
-                <LinkBtn to={RUTAS.eventos.detalle(jornada.idEvento)} variant="outline" size="sm">
-                    Ir al evento
-                </LinkBtn>
+                {puedeConfigurar ? (
+                    <>
+                        <p className="max-w-md text-sm text-gray-500">
+                            Para vender entradas en la puerta, configurá el precio desde la pantalla del evento con el botón
+                            «Configurar boletería».
+                        </p>
+                        <LinkBtn to={RUTAS.eventos.detalle(jornada.idEvento)} variant="outline" size="sm">
+                            Ir al evento
+                        </LinkBtn>
+                    </>
+                ) : (
+                    // Quien solo vende no puede configurarla ni abrir el evento: se le dice a quién recurrir
+                    <p className="max-w-md text-sm text-gray-500">
+                        Para vender entradas en la puerta, pedile a quien administra el evento que configure el precio.
+                    </p>
+                )}
             </ContenedorDatos>
         );
     }

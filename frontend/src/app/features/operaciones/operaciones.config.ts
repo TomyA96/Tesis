@@ -18,3 +18,6 @@ export const ACCIONES_OPERACION: AccionOperacion[] = [
     { clave: "ventaEntradas", etiqueta: "Venta de entradas", permiso: "entradas.vender", ruta: RUTAS.operaciones.ventaEntradas },
     { clave: "buffet", etiqueta: "Buffet", permiso: "buffet.vender", ruta: RUTAS.operaciones.buffet },
 ];
+
+// Con al menos uno de estos se entra a Operaciones. "accesos.ver" no tiene botón propio, pero es del módulo
+export const PERMISOS_DE_OPERACIONES = [...ACCIONES_OPERACION.map((accion) => accion.permiso), "accesos.ver"];

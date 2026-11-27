@@ -1,8 +1,23 @@
 import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { tienePerfilAdministrador } from './administradores';
+import { bloquear } from '../../utils/bloqueo';
 
 type Db = Prisma.TransactionClient;
+
+/*
+    Todo cambio de qué permisos tiene alguien (crear un usuario con perfiles,
+    cambiárselos o cambiar los permisos de un perfil) pide este candado antes
+    de revisar las reglas de abajo, en la misma transacción que guarda. Sin
+    él, asignar un perfil y editarlo al mismo tiempo pasaban los dos la
+    revisión (ninguno veía lo del otro) y el usuario quedaba con todos los
+    permisos. Ver utils/bloqueo.ts.
+
+    Si la transacción también pide otro candado ("administradores" o
+    "perfiles"), ese va primero y este después, siempre en ese orden: así dos
+    pedidos no pueden quedar esperándose uno al otro.
+*/
+export const bloquearPermisos = (tx: Db) => bloquear(tx, 'permisos');
 
 /*
     Los permisos de un usuario: la unión de los de todos sus perfiles. Con el

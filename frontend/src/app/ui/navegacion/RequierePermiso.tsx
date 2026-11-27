@@ -6,8 +6,8 @@ import { RUTAS } from "../../constantes/Rutas";
 
 type RequierePermisoProps = {
     // Un permiso, o varios que se necesitan todos juntos
-    permiso: string | string[];
-    // Además, al menos uno de estos
+    permiso?: string | string[];
+    // Al menos uno de estos (además de los de arriba, si los hay)
     alguno?: string[];
     children: ReactNode;
 };
@@ -25,7 +25,7 @@ const RequierePermiso = ({ permiso, alguno, children }: RequierePermisoProps) =>
         return <p className="px-6 text-sm text-gray-500">Cargando…</p>;
     }
 
-    const todos = Array.isArray(permiso) ? permiso : [permiso];
+    const todos = [permiso ?? []].flat();
     const permitido = todos.every((p) => puede(p)) && (!alguno || alguno.some((p) => puede(p)));
 
     if (!permitido) {

@@ -8,7 +8,7 @@ import { CreatePerfilDto } from './dtos/create.perfil.dto';
 import { UpdatePerfilDto } from './dtos/update.perfil.dto';
 import {  Prisma } from '@prisma/client';
 import { mismoNombre } from '../utils/texto';
-import { sonTodosLosPermisos, validarQueNadieJunteTodosLosPermisos } from '../usuarios/utils/delegacion';
+import { bloquearPermisos, sonTodosLosPermisos, validarQueNadieJunteTodosLosPermisos } from '../usuarios/utils/delegacion';
 import { bloquear } from '../utils/bloqueo';
 import { cambioDeLista, describirCambios, detalleEdicion, registrarAuditoria } from '../auditorias/registrar';
 
@@ -118,6 +118,14 @@ export class PerfilesService {
                 if (data.nombre) {
                     await bloquear(tx, 'perfiles');
                     await this.validarNombreDisponible(data.nombre, id, tx);
+                }
+                /*
+                    Si cambian los permisos, nadie puede estar asignando este perfil
+                    mientras se revisa y se guarda (ver delegacion.ts). Se pide antes de
+                    escribir nada: con la fila del perfil ya tomada, se trabarían entre sí.
+                */
+                if (idsPermisos) {
+                    await bloquearPermisos(tx);
                 }
                 const anterior = await tx.perfil.findUniqueOrThrow({
                     where: { id },

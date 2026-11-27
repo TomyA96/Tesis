@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
-import { Routes, Route } from "react-router-dom";
+import { Routes, Route, Outlet } from "react-router-dom";
+import { PERMISOS_DE_OPERACIONES } from "../../features/operaciones/operaciones.config";
 import ProtectedRoute from "./ProtectedRoute";
 import LoginPage from "../../features/auth/pages/LoginPage";
 import HomePage from "../../features/publico/pages/HomePage";
@@ -108,7 +109,8 @@ const AppRoutes = () => {
                     <Route path="informes">
                         <Route index element={<RequierePermiso permiso="informes.ver"><InformesHomePage /></RequierePermiso>} />
                     </Route>
-                    <Route path="operaciones">
+                    {/* Sin permisos de Operaciones no se llega a ninguna de sus pantallas (ni se pide la jornada) */}
+                    <Route path="operaciones" element={<RequierePermiso alguno={PERMISOS_DE_OPERACIONES}><Outlet /></RequierePermiso>}>
                         <Route index element={<OperacionesHomePage />} />
                         <Route path="jornadas/:idJornada" element={<OperacionesJornadaLayout />}>
                             <Route path="accesos" element={<RequierePermiso permiso="accesos.registrar"><ControlAccesos /></RequierePermiso>} />

@@ -5,7 +5,7 @@ import { CreateUsuarioDto } from './dtos/create.usuario.dto';
 import { UpdateUsuarioDto } from './dtos/update.usuario.dto';
 import * as bcrypt from 'bcrypt'
 import { administradorActivo, bloquearAdministradores, exigirAdministradorParaBorrar, exigirAdministradorParaEditar, exigirOtroAdministrador } from './utils/administradores';
-import { permisosDelUsuario, validarPerfilesQueCambian, validarQueNoSumenTodosLosPermisos } from './utils/delegacion';
+import { bloquearPermisos, permisosDelUsuario, validarPerfilesQueCambian, validarQueNoSumenTodosLosPermisos } from './utils/delegacion';
 import { cambioDeLista, describirCambios, detalleEdicion, registrarAuditoria, simple } from '../auditorias/registrar';
 
 
@@ -60,12 +60,16 @@ export class UsuariosService {
     async createUser(data: CreateUsuarioDto, idUsuarioActual: number) {
         const { idPerfiles, password, ...resto } = data
         await this.validarNombreDeUsuarioLibre(data.usuario);
-        await validarPerfilesQueCambian(this.prisma, idUsuarioActual, { agregados: idPerfiles ?? [], quitados: [] });
-        await validarQueNoSumenTodosLosPermisos(this.prisma, idPerfiles ?? []);
+        // El hash tarda: se calcula antes de la transacción, para no tener el candado tomado mientras tanto
         const hashPassword = await bcrypt.hash(password, 10)
 
         try {
             return await this.prisma.$transaction(async (tx) => {
+                // Las reglas de perfiles se revisan con el candado puesto, junto con el guardado (ver delegacion.ts)
+                await bloquearPermisos(tx);
+                await validarPerfilesQueCambian(tx, idUsuarioActual, { agregados: idPerfiles ?? [], quitados: [] });
+                await validarQueNoSumenTodosLosPermisos(tx, idPerfiles ?? []);
+
                 const usuario = await tx.usuario.create({
                     data: {
                         ...resto,
@@ -111,6 +115,8 @@ export class UsuariosService {
                 }
                 // Solo se revisan los perfiles que cambian: los que ya tenía y siguen no se juzgan de nuevo
                 if (idPerfiles !== undefined) {
+                    // Que nadie cambie esos perfiles entre esta revisión y el guardado (ver delegacion.ts)
+                    await bloquearPermisos(tx);
                     const anteriores = actual.perfiles.map((up) => up.idPerfil);
                     await validarPerfilesQueCambian(tx, idUsuarioActual, {
                         agregados: idPerfiles.filter((idPerfil) => !anteriores.includes(idPerfil)),
