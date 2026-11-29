@@ -332,6 +332,15 @@ model OrdenCompra {
   // Cuándo salió el último mail con las entradas (al aprobarse o al reenviarlas
   // desde el panel). Null = nunca se pudo enviar: hay que reenviarlas.
   emailEnviadoEn     DateTime?
+  // El email que se escribió en ESTA compra: ahí van sus entradas y avisos. El del cliente es el
+  // de su última compra y puede cambiarlo cualquiera que compre con ese DNI. Vacío solo si no tiene cliente.
+  emailComprador     String?
+  // Un pago que Mercado Pago confirmó y no dio entradas: cuándo se detectó y por qué.
+  // Queda "a devolver" hasta que alguien registra la devolución (la plata se devuelve por fuera).
+  pagoADevolverEn     DateTime?
+  pagoADevolverMotivo String?
+  pagoDevueltoEn      DateTime?
+  pagoDevueltoMedio   MedioDevolucion?
 
   tickets  TicketEvento[]
   detalles DetalleOrdenCompra[]
@@ -429,6 +438,7 @@ enum OrigenReembolso {
   Cancelacion // generada sola al cancelar la jornada (compras online)
   Presencial // la cargó un encargado cuando la persona se presentó
   Online // la pidió el comprador desde el link del mail de aviso
+  Excepcion // la cargó un encargado sobre una jornada sin suspender ni cancelar
 }
 
 enum MedioDevolucion {

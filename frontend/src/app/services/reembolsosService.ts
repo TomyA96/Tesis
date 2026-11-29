@@ -2,8 +2,9 @@ import { api } from "./api";
 import type { EstadoEvento } from "./eventosService";
 
 /*
-    Devoluciones de tickets de un evento (solo de jornadas suspendidas o
-    canceladas). Los montos llegan como texto porque en la base son Decimal.
+    Devoluciones de tickets de un evento: de jornadas suspendidas o canceladas
+    y, desde el panel, de las otras como excepción. Los montos llegan como
+    texto porque en la base son Decimal.
 */
 
 export const MEDIOS_DEVOLUCION = ["MercadoPago", "Efectivo", "Transferencia"] as const;
@@ -16,8 +17,9 @@ export const nombreMedioDevolucion: Record<MedioDevolucion, string> = {
 
 // Procesado = aprobada (el ticket quedó Reembolsado)
 export type EstadoReembolso = "Pendiente" | "Procesado" | "Rechazado";
-// Cancelacion: generada sola al cancelar. Presencial: la cargó un encargado. Online: la pidió el comprador desde el mail de aviso
-export type OrigenReembolso = "Cancelacion" | "Presencial" | "Online";
+// Cancelacion: generada sola al cancelar. Presencial: la cargó un encargado. Online: la pidió el comprador desde el mail de aviso.
+// Excepcion: la cargó un encargado sobre una jornada sin suspender ni cancelar
+export type OrigenReembolso = "Cancelacion" | "Presencial" | "Online" | "Excepcion";
 
 // Un ticket con lo que hace falta para identificarlo y saber cómo se vendió
 export interface TicketReembolso {
@@ -68,9 +70,18 @@ export interface JornadaConDevoluciones {
     montoPendiente: string;
 }
 
+// Un lote del evento, para buscar un ticket de papel por lote y número
+export interface LoteDeEvento {
+    id: number;
+    descripcion: string;
+    jornada: { nombre: string | null; fechaHoraInicio: string };
+}
+
 export interface ReembolsosDeEvento {
     evento: { id: number; nombre: string };
+    // Solo las suspendidas o canceladas
     jornadas: JornadaConDevoluciones[];
+    lotes: LoteDeEvento[];
     solicitudes: SolicitudReembolso[];
 }
 
@@ -78,6 +89,8 @@ export interface ReembolsosDeEvento {
 export interface TicketBuscado extends TicketReembolso {
     devolvible: boolean;
     motivoNoDevolvible: string | null;
+    // Se puede devolver, pero su jornada no está suspendida ni cancelada
+    esExcepcion: boolean;
 }
 
 export type BusquedaTickets =

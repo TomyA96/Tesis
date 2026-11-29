@@ -7,7 +7,7 @@ import ContenedorDatos from "../../../ui/componentes/ContenedorDatos";
 import ResumenCompra from "../componentes/ResumenCompra";
 import PagoCompra from "../componentes/PagoCompra";
 import DatosCompradorForm from "../forms/DatosCompradorForm";
-import { datosVacios, MAX_POR_COMPRA, totalDeLineas, type DatosComprador, type LineaCompra } from "../compra";
+import { cantidadDeLineas, datosVacios, MAX_POR_JORNADA, totalDeLineas, type DatosComprador, type LineaCompra } from "../compra";
 import FondoMosaico from "../../../ui/componentes/FondoMosaico";
 import { crearCompra, type OrdenCompraCreada } from "../../../services/comprasService";
 import EntradasCompradas from "../componentes/EntradasCompradas";
@@ -55,11 +55,12 @@ const CompraPage = () => {
 
     const cambiarCantidad = (idEntrada: number, cambio: number) => {
         // Igual que en EventoDetallePage: calcular a partir de prev, con
-        // piso 0 y techo MAX_POR_COMPRA, pero sobre "lineas" (setLineas).
+        // piso 0 y el tope de la jornada, pero sobre "lineas" (setLineas).
         setLineas((prev) => 
                 prev.map((linea) => {
                     if (linea.idEntrada === idEntrada) {
-                        const nuevaCantidad = Math.min(MAX_POR_COMPRA, Math.max(0, linea.cantidad + cambio));
+                        const enOtras = cantidadDeLineas(prev.filter((l) => l.jornada.id === linea.jornada.id && l.idEntrada !== idEntrada));
+                        const nuevaCantidad = Math.min(MAX_POR_JORNADA - enOtras, Math.max(0, linea.cantidad + cambio));
                         return { ...linea, cantidad: nuevaCantidad };
                     }
                     return linea;

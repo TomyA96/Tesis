@@ -19,6 +19,7 @@ export class CreateJornadaDto {
     @Transform(limpiarTexto)
     @IsString()
     @IsNotEmpty()
+    @MaxLength(200, { message: 'La dirección no puede superar los 200 caracteres' })
     direccion!: string;
 
     // El JSON manda las fechas como string: Type las convierte a Date antes de validar

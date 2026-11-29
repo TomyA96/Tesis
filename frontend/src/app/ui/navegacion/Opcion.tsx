@@ -4,6 +4,7 @@ import { cn } from "../../../lib/cn";
 type OpcionProps = {
     label: string;
     href: string;
+    onElegir?: () => void;
 };
 
 /*
@@ -12,11 +13,12 @@ type OpcionProps = {
     la línea vertical del submenú (el ::before), que marca dónde estás sin
     competir con el contenido de la página.
 */
-const Opcion = ({ label, href }: OpcionProps) => {
+const Opcion = ({ label, href, onElegir }: OpcionProps) => {
     return (
         <li>
             <NavLink
                 to={href}
+                onClick={onElegir}
                 className={({ isActive }) =>
                     cn(
                         "relative mx-2 flex cursor-pointer items-center gap-2 rounded-md px-4 py-2",

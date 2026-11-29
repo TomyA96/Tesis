@@ -28,8 +28,8 @@ export class VentaPuertaController {
     }
 
     @Get('ventas')
-    ventas(@Param('idJornada', ParseIdPipe) idJornada: number) {
-        return this.ventaPuertaService.ventas(idJornada);
+    ventas(@Param('idJornada', ParseIdPipe) idJornada: number, @Request() request: { user: { sub: number } }) {
+        return this.ventaPuertaService.ventas(idJornada, request.user.sub);
     }
 
     @Post('ventas')

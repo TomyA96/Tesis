@@ -7,18 +7,19 @@ export const formatPrecio = (value: number) => {
     return formatoPrecio.format(value);
 };
 
-// Las entradas se venden en pesos enteros, sin centavos ($ 6.000).
 const formatoPesosEnteros = new Intl.NumberFormat("es-AR", {
     style: "currency",
     currency: "ARS",
     maximumFractionDigits: 0
 });
 
-export const formatPesosEnteros = (value: number) => {
-    return formatoPesosEnteros.format(value);
+// "$ 6.000" si es un monto redondo; "$ 800,50" si tiene centavos (redondearlo mostraría otro monto)
+export const formatPesos = (value: number) => {
+    const conCentavos = Math.round(value * 100) % 100 !== 0;
+    return (conCentavos ? formatoPrecio : formatoPesosEnteros).format(value);
 };
 
 // Las entradas pueden ser gratuitas (precio 0): en vez de "$ 0" se muestra "Gratis".
 export const formatPrecioEntrada = (value: number) => {
-    return value === 0 ? "Gratis" : formatPesosEnteros(value);
+    return value === 0 ? "Gratis" : formatPesos(value);
 };

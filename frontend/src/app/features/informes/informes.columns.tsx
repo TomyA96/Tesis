@@ -3,11 +3,11 @@ import type { EventoResumen } from "../../services/informesService";
 import Etiqueta from "../../ui/componentes/Etiqueta";
 import { coloresEstadoEvento } from "../eventos/eventos.columns";
 import { fechaArgentina } from "../../utils/zonaHoraria";
-import { formatPesosEnteros } from "../../utils/formatoPrecio";
+import { formatPesos } from "../../utils/formatoPrecio";
 import { cn } from "../../../lib/cn";
 
 // Las columnas de plata alineadas a la derecha, para que los montos se comparen a ojo
-const plata = (valor: number) => <span className="block text-right tabular-nums">{formatPesosEnteros(valor)}</span>;
+const plata = (valor: number) => <span className="block text-right tabular-nums">{formatPesos(valor)}</span>;
 
 export const columnasResumenAnual: Column<EventoResumen>[] = [
     { key: "nombre", label: "Evento" },
@@ -35,7 +35,7 @@ export const columnasResumenAnual: Column<EventoResumen>[] = [
         label: "Ganancia",
         render: (_, row) => (
             <span className={cn("block text-right font-semibold tabular-nums", row.ganancia < 0 ? "text-rose-700" : "text-slate-900")}>
-                {formatPesosEnteros(row.ganancia)}
+                {formatPesos(row.ganancia)}
             </span>
         ),
     },

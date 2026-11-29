@@ -50,7 +50,7 @@ const CrearUsuarioForm = ({ onCreated, perfiles }: CreateUsuarioFormProps) => {
     
     };
     return(
-        <Formulario className="min-w-sm" onSubmit={onSubmit} >
+        <Formulario className="min-w-[min(24rem,calc(100vw-4rem))]" onSubmit={onSubmit} >
             
             {/* Aquí irían los campos del formulario */}
             <Input 

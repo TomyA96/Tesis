@@ -22,9 +22,9 @@ const MAX_CONSULTAS = 20;
 const ResultadoCompraPage = () => {
     const [params] = useSearchParams();
     const idOrden = Number(params.get("orden"));
-    // La pone el backend en la URL de vuelta de Mercado Pago: permite ver las entradas con sus QR
-    const clave = params.get("clave");
-    const ordenValida = Number.isInteger(idOrden) && idOrden > 0;
+    // La pone el backend en la URL de vuelta de Mercado Pago: sin ella no se consulta la compra ni se ven sus entradas
+    const clave = params.get("clave") ?? "";
+    const linkValido = Number.isInteger(idOrden) && idOrden > 0 && clave !== "";
 
     const [estado, setEstado] = useState<EstadoOrden | null>(null);
     const [error, setError] = useState("");
@@ -32,7 +32,7 @@ const ResultadoCompraPage = () => {
     const [reintento, setReintento] = useState(0);
 
     useEffect(() => {
-        if (!ordenValida) return;
+        if (!linkValido) return;
 
         let cancelado = false;
         let temporizador: number | undefined;
@@ -40,7 +40,7 @@ const ResultadoCompraPage = () => {
 
         const consultar = async () => {
             try {
-                const respuesta = await getEstadoCompra(idOrden);
+                const respuesta = await getEstadoCompra(idOrden, clave);
                 if (cancelado) return;
                 setEstado(respuesta.estado);
                 setError("");
@@ -60,7 +60,7 @@ const ResultadoCompraPage = () => {
             cancelado = true;
             window.clearTimeout(temporizador);
         };
-    }, [idOrden, ordenValida, reintento]);
+    }, [idOrden, clave, linkValido, reintento]);
 
     const reintentar = () => {
         setEstado(null);
@@ -71,7 +71,7 @@ const ResultadoCompraPage = () => {
         <main className="relative isolate flex-1 bg-gray-300 flex justify-center p-4 md:p-8">
             <FondoMosaico />
             <ContenedorDatos className="max-w-2xl h-fit p-6 md:p-8 gap-6 items-center text-center">
-                {!ordenValida ? (
+                {!linkValido ? (
                     <Mensaje
                         icono={<CircleX className="h-12 w-12 text-red-600" />}
                         titulo="No encontramos tu compra"
@@ -100,7 +100,7 @@ const ResultadoCompraPage = () => {
                             // Sin "tu pago se acreditó": también llegan acá las compras gratuitas, que no tienen pago
                             texto={`Tus entradas quedaron a tu nombre. Número de compra: ${idOrden}.`}
                         />
-                        {clave && <EntradasCompradas idOrden={idOrden} clave={clave} />}
+                        <EntradasCompradas idOrden={idOrden} clave={clave} />
                     </>
                 ) : estado === "Pendiente" ? (
                     <>

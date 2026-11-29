@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateRendicionDto } from './dtos/create.rendicion.dto';
 import { ticketsSinRendir } from '../entradas/utils/tickets';
+import { bloquear } from '../utils/bloqueo';
 
 type Db = PrismaService | Prisma.TransactionClient;
 const { Decimal } = Prisma;
@@ -147,6 +148,14 @@ export class RendicionesService {
         }
 
         return this.prisma.$transaction(async (tx) => {
+            /*
+                Una rendición por vez para este local en este evento: cada una parte
+                del saldo que dejó la anterior. Sin el candado, dos a la vez leían el
+                mismo saldo y la deuda quedaba mal (o se cobraba dos veces). Las de
+                otros locales o eventos no esperan.
+            */
+            await bloquear(tx, `rendicion:${idEvento}:${idPuntoVenta}`);
+
             const pendientes = await tx.ticketEvento.findMany({
                 where: pendientesDe(idEvento, idPuntoVenta),
                 select: { id: true, estado: true, precio: true },
@@ -231,6 +240,7 @@ export class RendicionesService {
                 idRegistro: rendicion.id,
             });
             return rendicion;
-        });
+        // Con margen: puede tener que esperar a que termine otra rendición grande del mismo local
+        }, { timeout: 20000 });
     }
 }

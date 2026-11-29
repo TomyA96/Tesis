@@ -101,7 +101,7 @@ const RendicionesPage = () => {
                         Aún no se asignó ningún ticket a los puntos de venta. Se entregan desde la pantalla de tickets.
                     </p>
                 ) : (
-                    <div className="grid gap-6 p-6 lg:grid-cols-[260px_1fr]">
+                    <div className="grid grid-cols-[minmax(0,1fr)] gap-6 p-3 sm:p-6 lg:grid-cols-[260px_1fr]">
                         {/* ── LOCALES ─────────────────────────────────────────── */}
                         <nav aria-label="Puntos de venta" className="flex flex-col gap-2">
                             {locales.map((l) => {

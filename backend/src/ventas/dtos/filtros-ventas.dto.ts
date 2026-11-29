@@ -85,4 +85,10 @@ export class FiltrosOrdenesDto extends FiltrosBase {
     @Transform(aTexto)
     @IsIn(['si', 'no'])
     mail?: 'si' | 'no';
+
+    // Pagos que no dieron entradas: los que faltan devolver o los ya devueltos
+    @IsOptional()
+    @Transform(aTexto)
+    @IsIn(['aDevolver', 'devuelto'])
+    pago?: 'aDevolver' | 'devuelto';
 }

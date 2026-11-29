@@ -108,7 +108,7 @@ const AgregarJornadasModal = ({ isOpen, idEvento, jornadasDelEvento, onAgregadas
     return (
         <Modal isOpen={isOpen} closeModal={cerrar} title="Agregar jornadas">
             {/* Ancho casi completo y scroll propio: el generador y las tarjetas no entran en un modal chico */}
-            <div className="flex max-h-[75vh] w-[min(92vw,72rem)] flex-col gap-4 overflow-y-auto pr-1">
+            <div className="flex max-h-[75vh] w-[min(calc(100vw-4rem),72rem)] flex-col gap-4 overflow-y-auto pr-1">
                 <JornadasEditor
                     jornadas={jornadas}
                     existentes={existentes}

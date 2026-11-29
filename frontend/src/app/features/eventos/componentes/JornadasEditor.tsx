@@ -86,8 +86,8 @@ const JornadasEditor = ({ jornadas, idsConError, onChange, existentes = [] }: Jo
                 </div>
             </div>
 
-            {/* Tarjetas de 21rem como mínimo: en una pantalla ancha entran tres por fila, en una angosta se acomodan solas */}
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(21rem,1fr))] gap-3">
+            {/* Tarjetas de 21rem como mínimo (o todo el ancho, en un celular): en una pantalla ancha entran tres por fila */}
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(21rem,100%),1fr))] gap-3">
                 {jornadas.map((jornada, indice) => (
                     // key = idLocal y no el índice: así, al quitar una fila del medio, cada una conserva sus valores
                     <div

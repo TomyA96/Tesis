@@ -47,6 +47,14 @@ const PENDIENTE_DE_RENDIR: Prisma.TicketEventoWhereInput = {
 };
 
 /*
+    Quiénes ingresaron: los tickets Usado, igual que el contador de accesos.
+    No se miran los registros de acceso: al reprogramar una jornada quedan como
+    historia, pero los ingresos de la fecha original no cuentan para la nueva
+    (los tickets vuelven a su estado anterior).
+*/
+const INGRESO: Prisma.TicketEventoWhereInput = { estado: 'Usado' };
+
+/*
     En qué situación está una jornada. Realizada es la que ya se hizo: cerrada
     (Finalizado), o activa con la fecha de fin ya pasada. Solo las realizadas
     entran en la ocupación (una que no ocurrió daría 0%); de las demás, los
@@ -139,6 +147,52 @@ export class InformesService {
         });
     }
 
+    /*
+        Plata que figura en lo recaudado pero todavía no es segura o no está en
+        la caja. Son avisos: no cambian ningún total.
+        - Pendiente de devolver: las solicitudes de devolución sin resolver, y
+          las entradas de jornadas canceladas que todavía no tienen solicitud
+          (las de puerta y de locales se cargan cuando la persona se presenta).
+          Las de jornadas suspendidas sin solicitud no: pueden reprogramarse.
+        - Deuda de los locales: lo que cada uno quedó debiendo en su última
+          rendición de cada evento (ese saldo ya arrastra las anteriores).
+    */
+    private async porCobrarYDevolver(idsEventos: number[]) {
+        // Solo tickets que están sumando en lo recaudado y no entraron (uno ya usado no se devuelve)
+        const vigente: Prisma.TicketEventoWhereInput = { ...TICKET_VENDIDO, estado: 'Vendido' };
+        const [solicitudes, sinSolicitud, saldos] = await Promise.all([
+            this.prisma.reembolso.aggregate({
+                where: { estado: 'Pendiente', ticket: { ...vigente, entrada: { jornada: { idEvento: { in: idsEventos } } } } },
+                _count: true,
+                _sum: { monto: true },
+            }),
+            this.prisma.ticketEvento.aggregate({
+                where: {
+                    ...vigente,
+                    reembolso: null,
+                    precio: { gt: 0 },
+                    entrada: { jornada: { idEvento: { in: idsEventos }, estado: 'Cancelado' } },
+                },
+                _count: true,
+                _sum: { precio: true },
+            }),
+            this.prisma.rendicion.findMany({
+                where: { idEvento: { in: idsEventos } },
+                // De la más nueva a la más vieja: la primera de cada local en cada evento tiene su saldo actual
+                orderBy: { id: 'desc' },
+                distinct: ['idEvento', 'idPuntoVenta'],
+                select: { saldoPendiente: true },
+            }),
+        ]);
+        return {
+            pendienteDevolver: {
+                solicitudes: { cantidad: solicitudes._count, monto: plata(solicitudes._sum.monto ?? CERO) },
+                sinSolicitud: { cantidad: sinSolicitud._count, monto: plata(sinSolicitud._sum.precio ?? CERO) },
+            },
+            deudaLocales: plata(saldos.reduce((suma, r) => suma.add(r.saldoPendiente), CERO)),
+        };
+    }
+
     // Los años que tienen al menos un evento publicado, del más nuevo al más viejo
     async aniosConEventos() {
         const eventos = await this.eventosPublicados();
@@ -184,7 +238,7 @@ export class InformesService {
             }),
             this.prisma.ticketEvento.groupBy({
                 by: ['idEntrada'],
-                where: { ...delAnio, accesos: { some: {} } },
+                where: { ...delAnio, ...INGRESO },
                 _count: true,
             }),
             // Las ventas anuladas (errores de la caja) no cuentan
@@ -327,6 +381,7 @@ export class InformesService {
         const recaudado = entradasTotal.add(buffetTotal).add(otrosTotal);
         const gastado = gastosTotal.add(comisionesTotal);
         const ganancia = recaudado.sub(gastado);
+        const avisos = await this.porCobrarYDevolver(ids);
 
         return {
             anio,
@@ -341,6 +396,7 @@ export class InformesService {
                 ganancia: plata(ganancia),
                 // Ganancia sobre lo recaudado: lo que queda de cada peso que entró
                 margen: porcentaje(ganancia.toNumber(), recaudado.toNumber()),
+                ...avisos,
                 pendienteRendir: {
                     tickets: sinRendir.reduce((suma, g) => suma + g._count, 0),
                     monto: plata(sinRendir.reduce((suma, g) => suma.add(g._sum.precio ?? CERO), CERO)),
@@ -397,8 +453,17 @@ export class InformesService {
                     puntoVenta: { select: { id: true, nombre: true } },
                 },
             }),
-            this.prisma.ticketEvento.groupBy({ by: ['idEntrada'], where: delEvento, _count: true }),
-            this.prisma.ticketEvento.groupBy({ by: ['idEntrada'], where: { ...delEvento, accesos: { some: {} } }, _count: true }),
+            /*
+                Emitidos. En la boletería los tickets se crean al vender, así que
+                los anulados (ventas anuladas o reemitidas) no son entradas emitidas.
+                En los otros lotes sí: se imprimieron o publicaron.
+            */
+            this.prisma.ticketEvento.groupBy({
+                by: ['idEntrada'],
+                where: { ...delEvento, NOT: { estado: 'Anulado', entrada: { esBoleteria: true } } },
+                _count: true,
+            }),
+            this.prisma.ticketEvento.groupBy({ by: ['idEntrada'], where: { ...delEvento, ...INGRESO }, _count: true }),
             this.prisma.ticketEvento.groupBy({
                 by: ['idEntrada'],
                 where: { ...delEvento, ...PENDIENTE_DE_RENDIR },
@@ -495,12 +560,16 @@ export class InformesService {
                     lotes: lotesDeJornada
                         .map((l) => {
                             const delLote = vendidosDeJornada.filter((t) => t.idEntrada === l.id);
+                            const precios = delLote.map((t) => plata(t.precio));
                             return {
                                 id: l.id,
                                 descripcion: l.descripcion,
                                 esFisica: l.esFisica,
                                 esBoleteria: l.esBoleteria,
+                                // El precio actual del lote; lo que se cobró va aparte (en la boletería puede haber cambiado)
                                 precio: plata(l.precio),
+                                // null si todavía no se vendió ninguna
+                                precioCobrado: precios.length > 0 ? { desde: Math.min(...precios), hasta: Math.max(...precios) } : null,
                                 emitidas: contar(emitidosPorLote, l.id),
                                 vendidas: delLote.length,
                                 recaudado: plata(sumarPrecios(delLote)),
@@ -544,6 +613,8 @@ export class InformesService {
         const gastado = totalGastos.add(totalComisiones);
         const ganancia = recaudado.sub(gastado);
 
+        const avisos = await this.porCobrarYDevolver([idEvento]);
+
         const movimiento = (m: (typeof movimientos)[number]) => ({
             id: m.id,
             fecha: m.fecha,
@@ -582,6 +653,7 @@ export class InformesService {
                 ingresos: ingresos.map(movimiento),
                 gastosDetalle: gastos.map(movimiento),
                 comisionesPorLocal: comisiones,
+                ...avisos,
             },
         };
     }

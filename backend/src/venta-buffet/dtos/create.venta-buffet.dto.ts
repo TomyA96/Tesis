@@ -1,7 +1,7 @@
 import { Type } from "class-transformer";
-import { ArrayNotEmpty, IsArray, IsEnum, IsInt, Max, Min, ValidateNested } from "class-validator";
+import { ArrayNotEmpty, IsArray, IsEnum, IsInt, Max, Min, IsObject, ValidateNested } from "class-validator";
 import { MedioPagoBuffet } from "@prisma/client";
-import { EsId } from '../../utils/validaciones';
+import { EsId, HastaDosDecimales } from '../../utils/validaciones';
 
 /*
     Un renglón de la venta: qué producto y cuántos. El precio NO viene acá:
@@ -29,6 +29,12 @@ export class CreateVentaBuffetDto {
     @IsArray()
     @ArrayNotEmpty({ message: "La venta no tiene productos" })
     @ValidateNested({ each: true })
+    @IsObject({ each: true, message: 'Cada producto de la venta tiene que indicar su id y su cantidad' })
     @Type(() => ItemVentaBuffetDto)
     items!: ItemVentaBuffetDto[];
+
+    // El total que vio quien cobra: si ya no es el vigente, la venta se rechaza (ver utils/total-esperado.ts)
+    @HastaDosDecimales()
+    @Min(0, { message: "El total no puede ser negativo" })
+    totalEsperado!: number;
 }

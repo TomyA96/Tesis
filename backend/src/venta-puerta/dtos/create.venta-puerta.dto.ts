@@ -1,10 +1,11 @@
 import { IsBoolean, IsEnum, IsInt, IsOptional, Max, Min } from "class-validator";
 import { MedioPagoBuffet } from "@prisma/client";
+import { HastaDosDecimales } from '../../utils/validaciones';
 
 /*
-    Lo que manda la boletería al vender. El precio NO viene: lo pone el
-    backend con el de la boletería. La jornada viene de la URL y quien vende
-    del token.
+    Lo que manda la boletería al vender. El precio lo pone el backend con el
+    de la boletería: totalEsperado no lo fija. La jornada viene de la URL y
+    quien vende del token.
 */
 export class CreateVentaPuertaDto {
     // Un grupo que llega junto se cobra en una sola venta (mismo tope que la compra online)
@@ -15,6 +16,11 @@ export class CreateVentaPuertaDto {
 
     @IsEnum(MedioPagoBuffet, { message: "Elegí el medio de pago: Efectivo, Tarjeta o QR" })
     medioPago!: MedioPagoBuffet;
+
+    // El total que vio quien cobra: si ya no es el vigente, la venta se rechaza (ver utils/total-esperado.ts)
+    @HastaDosDecimales()
+    @Min(0, { message: "El total no puede ser negativo" })
+    totalEsperado!: number;
 
     /*
         Con la jornada llena (o que se llenaría con esta venta) la venta no se

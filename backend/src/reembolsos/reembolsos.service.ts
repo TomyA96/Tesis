@@ -5,6 +5,7 @@ import { AprobarReembolsosDto, BuscarTicketsDto, RechazarReembolsoDto, Registrar
 import { esClaveDeOrden } from '../compras/utils/clave-orden';
 import { JORNADAS_CON_DEVOLUCION, MOTIVO_NO_DEVOLVIBLE } from './utils/devoluciones';
 import { plata, registrarAuditoria } from '../auditorias/registrar';
+import { compradorDeLaCompra } from '../compras/utils/comprador';
 
 // «General #12, General #13, VIP #3» (hasta 30, para que el detalle no sea interminable)
 const listaDeTickets = (tickets: { numero: string; entrada: { descripcion: string } }[]) =>
@@ -29,8 +30,14 @@ const DATOS_TICKET = {
         },
     },
     puntoVenta: { select: { nombre: true } },
-    orden: { select: { id: true, cliente: { select: { nombre: true, dni: true, email: true, telefono: true } } } },
+    orden: { select: { id: true, emailComprador: true, cliente: { select: { nombre: true, dni: true, email: true, telefono: true } } } },
 } satisfies Prisma.TicketEventoSelect;
+
+// En las pantallas de devoluciones, cada ticket online se muestra con el email de su compra
+const conEmailDeLaCompra = <T extends { orden: Prisma.TicketEventoGetPayload<{ select: typeof DATOS_TICKET }>['orden'] }>(ticket: T) => ({
+    ...ticket,
+    orden: ticket.orden && { id: ticket.orden.id, cliente: compradorDeLaCompra(ticket.orden) },
+});
 
 type TicketConDatos = Prisma.TicketEventoGetPayload<{ select: typeof DATOS_TICKET & { reembolso: { select: { estado: true } } } }>;
 
@@ -177,7 +184,13 @@ export class ReembolsosService {
 
         // Las pendientes arriba: es lo que hay que resolver
         solicitudes.sort((a, b) => Number(b.estado === 'Pendiente') - Number(a.estado === 'Pendiente') || b.id - a.id);
-        return { evento, jornadas: resumen, solicitudes };
+        // Todos los lotes del evento: una excepción puede ser de cualquier jornada, y se busca por lote y número
+        const lotes = await this.prisma.entrada.findMany({
+            where: { jornada: { idEvento } },
+            select: { id: true, descripcion: true, jornada: { select: { nombre: true, fechaHoraInicio: true } } },
+            orderBy: [{ jornada: { fechaHoraInicio: 'asc' } }, { id: 'asc' }],
+        });
+        return { evento, jornadas: resumen, lotes, solicitudes: solicitudes.map((s) => ({ ...s, ticket: conEmailDeLaCompra(s.ticket) })) };
     }
 
     /*
@@ -211,26 +224,34 @@ export class ReembolsosService {
             orderBy: [{ idEntrada: 'asc' }, { id: 'asc' }],
             take: 50,
         });
-        return tickets.map((t) => ({ ...t, ...this.evaluar(t) }));
+        return tickets.map((t) => ({ ...conEmailDeLaCompra(t), ...this.evaluar(t, { conExcepcion: true }) }));
     }
 
     /*
         Si un ticket se puede devolver ahora, o el motivo por el que no. Uno
         con la solicitud rechazada se puede volver a pedir (por si se rechazó
         por error): la solicitud se reabre (ver crearOReabrir).
+
+        Lo normal es devolver solo de jornadas suspendidas o canceladas. Desde
+        el panel (conExcepcion) se puede además devolver de las otras, como
+        excepción: una compra duplicada, alguien que no puede ir a la fecha
+        nueva... Lo decide quien aprueba reembolsos. El comprador, desde la
+        página pública, no puede.
     */
-    evaluar(t: TicketConDatos): { devolvible: boolean; motivoNoDevolvible: string | null } {
+    evaluar(t: TicketConDatos, { conExcepcion = false } = {}) {
+        const sinDevolucion = !JORNADAS_CON_DEVOLUCION.includes(t.entrada.jornada.estado);
         let motivo: string | null = null;
         if (t.reembolso && t.reembolso.estado !== 'Rechazado') {
             motivo = `Ya tiene una solicitud (${t.reembolso.estado === 'Procesado' ? 'aprobada' : t.reembolso.estado.toLowerCase()})`;
-        } else if (!JORNADAS_CON_DEVOLUCION.includes(t.entrada.jornada.estado)) {
+        } else if (sinDevolucion && !conExcepcion) {
             motivo = 'Solo se devuelven tickets de jornadas suspendidas o canceladas';
         } else if (t.estado !== 'Vendido') {
             motivo = MOTIVO_NO_DEVOLVIBLE[t.estado] ?? 'No se puede devolver';
         } else if (t.precio.isZero()) {
             motivo = 'Es una entrada gratuita: no hay nada que devolver';
         }
-        return { devolvible: motivo === null, motivoNoDevolvible: motivo };
+        const devolvible = motivo === null;
+        return { devolvible, motivoNoDevolvible: motivo, esExcepcion: devolvible && sinDevolucion };
     }
 
     // Carga la solicitud de los tickets elegidos: todos tienen que poder devolverse, si no no se carga ninguno
@@ -244,19 +265,32 @@ export class ReembolsosService {
                 throw new NotFoundException('Algún ticket no existe o no es de este evento');
             }
             const problemas = tickets
-                .map((t) => ({ t, ...this.evaluar(t) }))
+                .map((t) => ({ t, ...this.evaluar(t, { conExcepcion: true }) }))
                 .filter((r) => !r.devolvible)
                 .map((r) => `${r.t.entrada.descripcion} #${r.t.numero}: ${r.motivoNoDevolvible}`);
             if (problemas.length > 0) {
                 throw new ConflictException(`No se cargó ninguna solicitud. ${problemas.join('. ')}`);
             }
 
-            const { nuevas, reabiertas } = await this.crearOReabrir(tx, tickets, { origen: 'Presencial', idUsuarioRegistro: idUsuario, motivo: dto.motivo });
+            // El origen lo pone el sistema según cómo está la jornada de cada ticket
+            const excepciones = tickets.filter((t) => this.evaluar(t, { conExcepcion: true }).esExcepcion);
+            let nuevas = 0;
+            let reabiertas = 0;
+            for (const [origen, grupo] of [
+                ['Presencial', tickets.filter((t) => !excepciones.includes(t))],
+                ['Excepcion', excepciones],
+            ] as const) {
+                if (grupo.length === 0) continue;
+                const cargadas = await this.crearOReabrir(tx, grupo, { origen, idUsuarioRegistro: idUsuario, motivo: dto.motivo });
+                nuevas += cargadas.nuevas;
+                reabiertas += cargadas.reabiertas;
+            }
             const evento = await tx.evento.findUnique({ where: { id: dto.idEvento }, select: { nombre: true } });
             await registrarAuditoria(tx, {
                 codigo: 'reembolsos.registrar',
                 descripcion: `Cargó ${tickets.length} solicitud(es) de devolución en el evento "${evento?.nombre}" por ${plata(sumaDe(tickets.map((t) => t.precio)))}` +
                     (reabiertas > 0 ? ` (${reabiertas} reabierta(s) después de un rechazo)` : '') +
+                    (excepciones.length > 0 ? `. ${excepciones.length} por excepción (jornada sin suspender ni cancelar)` : '') +
                     `: ${listaDeTickets(tickets)}. Motivo: ${dto.motivo}`,
                 tabla: 'Reembolsos',
             });

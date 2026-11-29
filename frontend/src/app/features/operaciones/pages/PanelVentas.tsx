@@ -5,10 +5,12 @@ import Btn from "../../../ui/componentes/Btn";
 import ContenedorDatos from "../../../ui/componentes/ContenedorDatos";
 import Header from "../../../ui/componentes/Header";
 import CategoriaProductos from "../componentes/CategoriaProductos";
+import { MAXIMO_POR_PRODUCTO } from "../operaciones.config";
 import ResumenOrdenItem from "../componentes/ResumenOrdenItem";
 import VentasDeLaJornada from "../componentes/VentasDeLaJornada";
 import { cn } from "../../../../lib/cn";
 import { formatPrecio } from "../../../utils/formatoPrecio";
+import { aCentavos, esCambioDePrecio } from "../../../utils/precioCambiado";
 import type { Producto, TipoProducto } from "../../../services/productosService";
 import type { Jornada } from "../../../services/jornadasService";
 import {
@@ -41,8 +43,9 @@ const PESTANAS: { tipo: TipoProducto; titulo: string; vacio: string }[] = [
     siguen a la venta. La jornada llega del layout (OperacionesJornadaLayout),
     que ya la cargó para mostrar sobre qué se está trabajando.
 
-    La venta se arma en pantalla y al registrarla solo se mandan productos,
-    cantidades y medio de pago: los precios y el total los pone el backend.
+    La venta se arma en pantalla y al registrarla se mandan productos,
+    cantidades y medio de pago: los precios los pone el backend. También va el
+    total que se ve, para que rechace la venta si algún precio cambió.
     Arriba, desplegable, las ventas de la jornada (con la opción de anular).
 
     El catálogo se separa en pestañas (Comidas y Bebidas) para no scrollear
@@ -54,7 +57,9 @@ const PanelVentas = () => {
   const jornada = useOutletContext<Jornada>();
 
   const [productos, setProductos] = useState<Producto[] | null>(null);
-  const [error, setError] = useState("");
+  // Un error para cada carga: que fallen las ventas no puede dejar la caja sin catálogo
+  const [errorProductos, setErrorProductos] = useState("");
+  const [errorVentas, setErrorVentas] = useState("");
   // Cantidad elegida de cada producto (por id): lo que va en la venta en curso
   const [cantidades, setCantidades] = useState<Record<number, number>>({});
   const [medioPago, setMedioPago] = useState<MedioPagoBuffet>(MEDIO_POR_DEFECTO);
@@ -67,22 +72,30 @@ const PanelVentas = () => {
   const cargarVentas = useCallback(async () => {
     try {
       setVentas(await getVentasBuffet(jornada.id));
+      setErrorVentas("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "No se pudieron cargar las ventas");
+      setErrorVentas(err instanceof Error ? err.message : "No se pudieron cargar las ventas");
+    }
+  }, [jornada.id]);
+
+  const cargarProductos = useCallback(async () => {
+    try {
+      setProductos(await getProductosBuffet(jornada.id));
+      setErrorProductos("");
+    } catch (err) {
+      setErrorProductos(err instanceof Error ? err.message : "No se pudieron cargar los productos");
     }
   }, [jornada.id]);
 
   useEffect(() => {
-    getProductosBuffet(jornada.id)
-      .then(setProductos)
-      .catch((err) => setError(err instanceof Error ? err.message : "No se pudieron cargar los productos"));
+    cargarProductos();
     cargarVentas();
-  }, [jornada.id, cargarVentas]);
+  }, [cargarProductos, cargarVentas]);
 
   const cambiarCantidad = (producto: Producto, cambio: number) => {
     setAviso(null);
     setCantidades((prev) => {
-      const nueva = Math.max(0, (prev[producto.id] ?? 0) + cambio);
+      const nueva = Math.min(MAXIMO_POR_PRODUCTO, Math.max(0, (prev[producto.id] ?? 0) + cambio));
       const { [producto.id]: _, ...resto } = prev;
       return nueva === 0 ? resto : { ...resto, [producto.id]: nueva };
     });
@@ -117,21 +130,38 @@ const PanelVentas = () => {
       const venta = await registrarVentaBuffet(jornada.id, {
         medioPago,
         items: lineas.map((l) => ({ idProducto: l.producto.id, cantidad: l.cantidad })),
+        totalEsperado: aCentavos(total),
       });
       setAviso({ tipo: "ok", texto: `Venta N° ${venta.id} registrada: ${formatPrecio(Number(venta.total))} en ${venta.medioPago}` });
       limpiarVenta();
       cargarVentas();
     } catch (err) {
-      setAviso({ tipo: "error", texto: err instanceof Error ? err.message : "No se pudo registrar la venta" });
+      let texto = err instanceof Error ? err.message : "No se pudo registrar la venta";
+      /*
+          Puede haber cambiado un precio o la lista desde que se abrió la caja:
+          se vuelve a pedir el catálogo (lo cargado en la venta se mantiene).
+          Si ese pedido falla, queda el que estaba.
+      */
+      const actuales = await getProductosBuffet(jornada.id).catch(() => null);
+      if (actuales) {
+        setProductos(actuales);
+        if (esCambioDePrecio(texto)) {
+          const totalNuevo = actuales.reduce((suma, p) => suma + Number(p.precio) * (cantidades[p.id] ?? 0), 0);
+          texto = `La venta no se registró porque cambió un precio: el total era ${formatPrecio(total)} y ahora es ${formatPrecio(totalNuevo)}`;
+        }
+      }
+      setAviso({ tipo: "error", texto });
     } finally {
       setRegistrando(false);
     }
   };
 
   return (
-    <div className="flex flex-col gap-6 px-6">
+    <div className="flex flex-col gap-6 px-3 sm:px-6">
       <VentasDeLaJornada
         datos={ventas}
+        error={errorVentas}
+        onReintentar={cargarVentas}
         onAnular={async (venta) => {
           await anularVentaBuffet(jornada.id, venta.id);
           await cargarVentas();
@@ -149,14 +179,14 @@ const PanelVentas = () => {
               </span>
             }
           />
-          <div className="flex flex-col gap-6 p-6">
+          <div className="flex flex-col gap-6 p-3 sm:p-6">
             {lineas.length === 0 ? (
               <p className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-400">
                 Tocá un producto del catálogo para sumarlo a la venta.
               </p>
             ) : (
               <div className="flex flex-col gap-3">
-                <div className="grid grid-cols-[1.3fr_48px_88px_88px] gap-3 px-4 text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">
+                <div className="hidden sm:grid grid-cols-[1.3fr_48px_88px_88px] gap-3 px-4 text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">
                   <span>Producto</span>
                   <span className="text-center">Cant.</span>
                   <span className="text-right">Precio</span>
@@ -168,14 +198,14 @@ const PanelVentas = () => {
               </div>
             )}
 
-            <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 p-5">
+            <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
               <span className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-500">Total</span>
               <span className="text-3xl font-bold tracking-tight text-slate-900">{formatPrecio(total)}</span>
             </div>
 
             <div role="radiogroup" aria-label="Medio de pago" className="flex flex-col gap-3">
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Medio de pago</p>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-3 gap-2 sm:gap-3">
                 {(Object.keys(iconoMedio) as MedioPagoBuffet[]).map((medio) => (
                   <button
                     key={medio}
@@ -184,7 +214,7 @@ const PanelVentas = () => {
                     aria-checked={medioPago === medio}
                     onClick={() => setMedioPago(medio)}
                     className={cn(
-                      "flex cursor-pointer items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors",
+                      "flex cursor-pointer items-center justify-center gap-2 rounded-lg border px-2 py-2 text-sm sm:px-3 font-medium transition-colors",
                       medioPago === medio
                         ? "border-blue-500 bg-blue-50 text-blue-700"
                         : "border-slate-200 text-slate-600 hover:bg-slate-50",
@@ -230,9 +260,21 @@ const PanelVentas = () => {
         {/* ── CATÁLOGO ────────────────────────────────────────────────── */}
         <ContenedorDatos className="h-fit">
           <Header titulo="Productos del evento" />
-          <div className="flex flex-col gap-6 p-6">
-            {error ? (
-              <p role="alert" className="text-sm text-red-600">{error}</p>
+          <div className="flex flex-col gap-6 p-3 sm:p-6">
+            {errorProductos ? (
+              <div className="flex flex-col items-center gap-3 py-8 text-center">
+                <p role="alert" className="text-sm text-red-600">{errorProductos}</p>
+                <Btn
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setErrorProductos("");
+                    cargarProductos();
+                  }}
+                >
+                  Reintentar
+                </Btn>
+              </div>
             ) : productos === null ? (
               <p className="text-sm text-slate-500">Cargando productos…</p>
             ) : productos.length === 0 ? (

@@ -1,7 +1,8 @@
-import { IsEnum, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { EstadoPuntoVenta } from '@prisma/client';
-import { limpiarTexto } from '../../utils/texto';
+import { limpiarTexto, limpiarTelefono } from '../../utils/texto';
+import { EsTelefono } from '../../utils/validaciones';
 
 /*
     Mismo criterio que proveedores: los textos se recortan ANTES de validar,
@@ -17,12 +18,9 @@ export class CreatePuntoVentaDto {
     @MaxLength(100, { message: 'El nombre no puede superar los 100 caracteres' })
     nombre!: string;
 
-    // Solo números, espacios, guiones, paréntesis y "+": "(03442) 15-123456", "+54 9 3442 123456"
     @IsOptional()
-    @Transform(limpiarTexto)
-    @IsString({ message: 'El teléfono tiene que ser texto' })
-    @MaxLength(30, { message: 'El teléfono no puede superar los 30 caracteres' })
-    @Matches(/^[0-9+()\-\s]*$/, { message: 'El teléfono solo puede tener números, espacios, guiones, paréntesis y +' })
+    @Transform(limpiarTelefono)
+    @EsTelefono()
     telefono?: string;
 
     // Si no viene, el service lo crea como Activo (mismo criterio que proveedores)

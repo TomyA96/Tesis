@@ -10,8 +10,11 @@ import Etiqueta, { type ColorEtiqueta } from "../../../ui/componentes/Etiqueta";
 import Input from "../../../ui/componentes/Input";
 import Select from "../../../ui/componentes/Select";
 import Btn from "../../../ui/componentes/Btn";
+import LinkBtn from "../../../ui/componentes/LinkBtn";
 import Paginacion from "../../../ui/componentes/Paginacion";
 import ReenviarEntradasModal from "../modales/ReenviarEntradasModal";
+import DevolucionPagoModal from "../modales/DevolucionPagoModal";
+import { nombreMedioDevolucion } from "../../../services/reembolsosService";
 import { RUTAS } from "../../../constantes/Rutas";
 import { useAuth } from "../../../context/AuthContext";
 import { formatPrecio } from "../../../utils/formatoPrecio";
@@ -84,7 +87,24 @@ const columnas: Column<OrdenOnline>[] = [
     {
         key: "estado",
         label: "Estado",
-        render: (_, o) => <Etiqueta color={colorEstado[o.estado]}>{o.estado}</Etiqueta>,
+        render: (_, o) => (
+            <div className="flex flex-col items-start gap-1">
+                <Etiqueta color={colorEstado[o.estado]}>{o.estado}</Etiqueta>
+                {/* Se cobró y no hay entradas: falta devolver, o ya se devolvió */}
+                {o.pagoADevolverEn && !o.pagoDevueltoEn && (
+                    <>
+                        <Etiqueta color="rojo">A devolver</Etiqueta>
+                        <span className="max-w-56 text-xs text-red-700">{o.pagoADevolverMotivo}</span>
+                    </>
+                )}
+                {o.pagoDevueltoEn && (
+                    <span className="text-xs text-gray-500">
+                        Pago devuelto {fechaYHora(o.pagoDevueltoEn)}
+                        {o.pagoDevueltoMedio && ` · ${nombreMedioDevolucion[o.pagoDevueltoMedio]}`}
+                    </span>
+                )}
+            </div>
+        ),
     },
     {
         key: "emailEnviadoEn",
@@ -112,15 +132,17 @@ const OrdenesOnlinePage = () => {
     const id = Number(idEvento);
     const { puede } = useAuth();
     const puedeReenviar = puede("compras.reenviar");
+    const puedeDevolver = puede("reembolsos.aprobar");
 
     const [nombreEvento, setNombreEvento] = useState("");
     const [filtros, setFiltros] = useState<FiltrosOrdenes>(FILTROS_INICIALES);
     const [texto, setTexto] = useState("");
-    const [datos, setDatos] = useState<Pagina<OrdenOnline> | null>(null);
+    const [datos, setDatos] = useState<(Pagina<OrdenOnline> & { pagosADevolver: number }) | null>(null);
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
     const [aviso, setAviso] = useState("");
     const [reenviando, setReenviando] = useState<OrdenOnline | null>(null);
+    const [devolviendo, setDevolviendo] = useState<OrdenOnline | null>(null);
     // Se incrementa para volver a pedir la página actual (después de reenviar)
     const [recarga, setRecarga] = useState(0);
 
@@ -170,6 +192,30 @@ const OrdenesOnlinePage = () => {
             {aviso && <p role="status" className="rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{aviso}</p>}
             {error && <p role="alert" className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
+            {datos && datos.pagosADevolver > 0 && (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                    <span>
+                        <strong>
+                            {datos.pagosADevolver === 1 ? "Hay 1 pago sin entradas" : `Hay ${datos.pagosADevolver} pagos sin entradas`}
+                        </strong>{" "}
+                        para devolver: se cobró y la compra no se completó.
+                    </span>
+                    {filtros.pago !== "aDevolver" && (
+                        <Btn
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                                setTexto("");
+                                // Son órdenes canceladas o pendientes: se quitan los otros filtros
+                                cambiar({ pago: "aDevolver", estado: undefined, mail: undefined, buscar: undefined });
+                            }}
+                        >
+                            Ver
+                        </Btn>
+                    )}
+                </div>
+            )}
+
             <ContenedorDatos>
                 <div className="mt-4 px-6">
                     <ContenedorFiltros>
@@ -207,6 +253,21 @@ const OrdenesOnlinePage = () => {
                                     { value: "no", label: "No enviado" },
                                 ]}
                             />
+                            <Select
+                                label="Pagos sin entradas"
+                                name="pago"
+                                value={filtros.pago ?? ""}
+                                onChange={(e) => {
+                                    const pago = (e.target.value || undefined) as FiltrosOrdenes["pago"];
+                                    // Al elegirlos se quita el filtro de estado: ninguno está aprobado
+                                    cambiar(pago ? { pago, estado: undefined } : { pago });
+                                }}
+                                opciones={[
+                                    { value: "", label: "Sin filtrar" },
+                                    { value: "aDevolver", label: "A devolver" },
+                                    { value: "devuelto", label: "Devueltos" },
+                                ]}
+                            />
                         </div>
                         <div className="flex items-end">
                             <Btn
@@ -214,7 +275,7 @@ const OrdenesOnlinePage = () => {
                                 className="min-w-[120px]"
                                 onClick={() => {
                                     setTexto("");
-                                    cambiar({ ...FILTROS_INICIALES, mail: undefined, buscar: undefined });
+                                    cambiar({ ...FILTROS_INICIALES, mail: undefined, pago: undefined, buscar: undefined });
                                 }}
                             >
                                 Limpiar filtros
@@ -237,20 +298,41 @@ const OrdenesOnlinePage = () => {
                         columns={columnas}
                         data={datos?.items ?? []}
                         actions={
-                            puedeReenviar
-                                ? (o) =>
-                                      o.estado === "Aprobada" ? (
-                                          <Btn
-                                              variant="outline"
-                                              size="sm"
-                                              onClick={() => {
-                                                  setAviso("");
-                                                  setReenviando(o);
-                                              }}
-                                          >
-                                              Reenviar entradas
-                                          </Btn>
-                                      ) : null
+                            puedeReenviar || puedeDevolver
+                                ? (o) => (
+                                      <>
+                                          {puedeReenviar && o.estado === "Aprobada" && (
+                                              <Btn
+                                                  variant="outline"
+                                                  size="sm"
+                                                  onClick={() => {
+                                                      setAviso("");
+                                                      setReenviando(o);
+                                                  }}
+                                              >
+                                                  Reenviar entradas
+                                              </Btn>
+                                          )}
+                                          {/* Devolver entradas de esta compra (por ejemplo, si se compró dos veces) */}
+                                          {puedeDevolver && o.estado === "Aprobada" && Number(o.total) > 0 && (
+                                              <LinkBtn to={`${RUTAS.eventos.reembolsos(id)}?orden=${o.id}`} variant="outline" size="sm">
+                                                  Reembolsar
+                                              </LinkBtn>
+                                          )}
+                                          {puedeDevolver && o.pagoADevolverEn && !o.pagoDevueltoEn && (
+                                              <Btn
+                                                  size="sm"
+                                                  className="whitespace-nowrap"
+                                                  onClick={() => {
+                                                      setAviso("");
+                                                      setDevolviendo(o);
+                                                  }}
+                                              >
+                                                  Registrar devolución
+                                              </Btn>
+                                          )}
+                                      </>
+                                  )
                                 : undefined
                         }
                     />
@@ -268,6 +350,18 @@ const OrdenesOnlinePage = () => {
                     />
                 )}
             </ContenedorDatos>
+
+            {devolviendo && (
+                <DevolucionPagoModal
+                    orden={devolviendo}
+                    onCerrar={() => setDevolviendo(null)}
+                    onRegistrada={(texto) => {
+                        setDevolviendo(null);
+                        setAviso(texto);
+                        setRecarga((n) => n + 1);
+                    }}
+                />
+            )}
 
             {reenviando && (
                 <ReenviarEntradasModal

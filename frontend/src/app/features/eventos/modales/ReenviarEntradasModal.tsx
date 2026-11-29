@@ -12,9 +12,10 @@ type ReenviarEntradasModalProps = {
 
 /*
     Reenviar las entradas de una orden (al cliente no le llegó el mail, o
-    escribió mal su email). Arranca con el email que tiene el cliente: si se
-    cambia, el backend lo corrige en el cliente antes de mandarlas. Van los
-    mismos QR del primer mail: el código de cada ticket no cambia.
+    escribió mal su email). Arranca con el email de la compra: si se cambia,
+    se mandan al nuevo y queda corregido en esa compra (las otras del mismo
+    cliente no cambian). Van los mismos QR del primer mail: el código de cada
+    ticket no cambia.
 */
 const ReenviarEntradasModal = ({ orden, onCerrar, onReenviadas }: ReenviarEntradasModalProps) => {
     const emailActual = orden.cliente?.email ?? "";
@@ -32,7 +33,7 @@ const ReenviarEntradasModal = ({ orden, onCerrar, onReenviadas }: ReenviarEntrad
             const r = await reenviarEntradas(orden.id, cambiaEmail ? email.trim() : undefined);
             onReenviadas(
                 r.emailCorregido
-                    ? `Entradas de la orden #${orden.id} reenviadas a ${r.email} (se corrigió el email del cliente)`
+                    ? `Entradas de la orden #${orden.id} reenviadas a ${r.email} (se corrigió el email de la compra)`
                     : `Entradas de la orden #${orden.id} reenviadas a ${r.email}`,
             );
         } catch (err) {
@@ -51,7 +52,7 @@ const ReenviarEntradasModal = ({ orden, onCerrar, onReenviadas }: ReenviarEntrad
                 </p>
                 <Input
                     name="email"
-                    label="Email del cliente"
+                    label="Email de la compra"
                     type="email"
                     required
                     value={email}
@@ -59,7 +60,7 @@ const ReenviarEntradasModal = ({ orden, onCerrar, onReenviadas }: ReenviarEntrad
                 />
                 {cambiaEmail && (
                     <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                        Se va a corregir el email del cliente (antes {emailActual}). Si el email anterior era de otra persona, ella
+                        Se va a corregir el email de esta compra (antes {emailActual}). Si el email anterior era de otra persona, ella
                         ya tiene una copia de los QR.
                     </p>
                 )}

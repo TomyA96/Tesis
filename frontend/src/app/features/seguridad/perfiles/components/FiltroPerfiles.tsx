@@ -4,6 +4,7 @@ import ContenedorFiltros from "../../../../ui/componentes/ContenedorFiltros";
 import Btn from "../../../../ui/componentes/Btn";
 import type { Perfil } from "../../../../services/perfilesService";
 import { MODULOS_PERMISOS, moduloDePermiso, type ModuloPermiso } from "../utils/modulosPermisos";
+import { contiene } from "../../../../utils/texto";
 
 export type FiltrosPerfiles = {
     texto: string;
@@ -12,18 +13,13 @@ export type FiltrosPerfiles = {
 
 export const filtrosPerfilesVacios: FiltrosPerfiles = { texto: "", modulo: "" };
 
-const sinTildes = (texto: string) => texto.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-
 // El texto busca en el nombre del perfil y en sus permisos; el módulo deja los perfiles con al menos un permiso de ese módulo
 export const aplicarFiltrosPerfiles = (perfiles: Perfil[], filtros: FiltrosPerfiles) => {
-    const texto = sinTildes(filtros.texto.trim());
-
     return perfiles.filter((perfil) => {
         const permisos = perfil.permisos?.map((p) => p.permiso) ?? [];
         const coincideTexto =
-            texto === "" ||
-            sinTildes(perfil.nombre).includes(texto) ||
-            permisos.some((p) => sinTildes(p.codigo).includes(texto) || sinTildes(p.descripcion ?? "").includes(texto));
+            contiene(perfil.nombre, filtros.texto) ||
+            permisos.some((p) => contiene(p.codigo, filtros.texto) || contiene(p.descripcion ?? "", filtros.texto));
         const coincideModulo = filtros.modulo === "" || permisos.some((p) => moduloDePermiso(p.codigo) === filtros.modulo);
         return coincideTexto && coincideModulo;
     });

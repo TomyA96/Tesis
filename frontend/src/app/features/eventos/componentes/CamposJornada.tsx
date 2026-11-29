@@ -49,6 +49,7 @@ const CamposJornada = ({ datos, onChange, disabled = false, fechasDeshabilitadas
                 type="text"
                 placeholder="Ej: Av. Libertador 1234"
                 required
+                maxLength={200}
                 disabled={disabled}
                 value={datos.direccion}
                 onChange={handleChange}

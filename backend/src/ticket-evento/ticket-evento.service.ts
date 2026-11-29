@@ -96,15 +96,8 @@ export class TicketEventoService {
         otro local salen de esa entrega, que queda corregida sola.
     */
     async asignar(ids: number[], idPuntoVenta: number, idUsuario: number) {
-        const puntoVenta = await this.prisma.puntoVenta.findUnique({ where: { id: idPuntoVenta } });
-        if (!puntoVenta) {
-            throw new NotFoundException('No existe el punto de venta');
-        }
-        if (puntoVenta.estado !== 'Activo') {
-            throw new ConflictException(`${puntoVenta.nombre} está inactivo: no se le pueden asignar tickets`);
-        }
-
         return this.prisma.$transaction(async (tx) => {
+            const puntoVenta = await EntregasService.bloquearLocalActivo(tx, idPuntoVenta, 'asignar');
             const tickets = await this.obtenerTickets(tx, ids);
 
             if (tickets.some((t) => !t.entrada.esFisica)) {

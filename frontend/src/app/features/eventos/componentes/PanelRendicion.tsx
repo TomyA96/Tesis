@@ -174,7 +174,7 @@ const PanelRendicion = ({ idEvento, puntoVenta, onRegistrada }: PanelRendicionPr
             )}
 
             {/* ── CUENTAS ─────────────────────────────────────────────────── */}
-            <section className="grid gap-6 rounded-lg border border-gray-200 p-5 md:grid-cols-2">
+            <section className="grid grid-cols-[minmax(0,1fr)] gap-6 rounded-lg border border-gray-200 p-3 sm:p-5 md:grid-cols-2">
                 <dl className="flex flex-col gap-2 text-sm">
                     <Fila label={`Vendidos (${vendidos.length})`}>{formatPrecio(montoVendido)}</Fila>
                     <Fila label="Siguen en el local">{siguen.length}</Fila>
@@ -194,7 +194,7 @@ const PanelRendicion = ({ idEvento, puntoVenta, onRegistrada }: PanelRendicionPr
                 </dl>
 
                 <div className="flex flex-col gap-3">
-                    <div className="grid grid-cols-[1fr_8rem] items-end gap-3">
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(11rem,100%),1fr))] items-end gap-3">
                         <Select
                             label="Comisión del local"
                             name="tipoComision"

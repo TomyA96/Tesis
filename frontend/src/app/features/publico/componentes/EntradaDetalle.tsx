@@ -7,10 +7,12 @@ type EntradaDetalleProps = {
     entrada: EntradaPublica;
     cantidad: number;
     
+    // Falso cuando la jornada ya llegó al tope
+    puedeSumar: boolean;
     onCambiarCantidad: (cambio: number) => void;
 };
 
-const EntradaDetalle = ({ entrada, cantidad, onCambiarCantidad }: EntradaDetalleProps) => {
+const EntradaDetalle = ({ entrada, cantidad, puedeSumar, onCambiarCantidad }: EntradaDetalleProps) => {
     const subTotal = cantidad * Number(entrada.precio)
     // El precio llega como texto (es un Decimal en la base): convertirlo
     // con Number() y formatearlo en pesos (toLocaleString "es-AR", ARS).
@@ -35,8 +37,8 @@ const EntradaDetalle = ({ entrada, cantidad, onCambiarCantidad }: EntradaDetalle
                         <Minus className="w-4 h-4" />
                     </button>
                     <span className="w-6 text-center font-medium">{cantidad}</span>
-                    <button type="button" onClick={sumar} aria-label="Agregar una entrada"
-                        className="rounded-full border border-gray-300 p-1  hover:bg-gray-100 cursor-pointer">
+                    <button type="button" onClick={sumar} aria-label="Agregar una entrada" disabled={!puedeSumar}
+                        className="rounded-full border border-gray-300 p-1  hover:bg-gray-100 cursor-pointer disabled:cursor-not-allowed disabled:opacity-40">
                         <Plus className="w-4 h-4" />
                     </button>
                 </div>

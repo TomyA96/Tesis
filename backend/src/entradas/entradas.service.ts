@@ -8,6 +8,7 @@ import { armarTicketsDelLote, liberarReservasVencidas, lugaresOcupados, publicar
 import { pdfDeTickets } from './utils/pdf-tickets';
 import { NOMBRE_BOLETERIA, esNombreReservado } from './utils/boleteria';
 import { mismoNombre } from '../utils/texto';
+import { bloquearEvento } from '../utils/bloqueo';
 import { Prisma } from '@prisma/client';
 import { describirCambios, describirLote, detalleEdicion, plata, registrarAuditoria, simple } from '../auditorias/registrar';
 import type { CodigoAccion } from '../auditorias/acciones';
@@ -77,28 +78,71 @@ export class EntradasService {
         return entrada;
     }
 
+    /*
+        Bloquea el lote hasta que termine la transacción y lo devuelve como
+        está AHORA. Editar, publicar, imprimir y eliminar lo piden antes de
+        mirar su estado: si llegan dos juntos, el segundo espera y ve lo que
+        hizo el primero. Sin esto, cambiar el precio mientras se emitía dejaba
+        el lote con un precio y sus tickets con otro.
+    */
+    private async bloquearLote(tx: Prisma.TransactionClient, id: number) {
+        await tx.$queryRaw`SELECT id FROM entradas WHERE id = ${id} FOR UPDATE`;
+        const lote = await tx.entrada.findUnique({ where: { id } });
+        if (!lote) {
+            throw new NotFoundException('La entrada no existe');
+        }
+        return lote;
+    }
+
+    private async exigirJornadaActiva(tx: Prisma.TransactionClient, idJornada: number, mensaje: string) {
+        const jornada = await tx.jornada.findUnique({ where: { id: idJornada }, select: { estado: true } });
+        if (jornada?.estado !== 'Activo') {
+            throw new ConflictException(mensaje);
+        }
+    }
+
+    /*
+        Publicado (u impreso) el lote, sus tickets ya existen con su número y su
+        precio: cambiar la cantidad o el precio los dejaría desfasados. Solo se
+        puede corregir el nombre.
+    */
+    private exigirEditable(lote: { estado: string }, data: UpdateEntradaDto) {
+        if (lote.estado === 'Anulado') {
+            throw new ConflictException('No se puede modificar un lote anulado');
+        }
+        if (lote.estado !== 'Borrador' && (data.cantidad !== undefined || data.precio !== undefined)) {
+            throw new ConflictException('La cantidad y el precio de un lote publicado ya no se pueden cambiar: creá otro lote');
+        }
+    }
+
     async createEntrada(data: CreateEntradaDto) {
-        const jornada = await this.prisma.jornada.findUnique({ where: { id: data.idJornada } });
-        if (!jornada) {
+        // Solo para saber de qué evento es: todo se revisa de nuevo con el candado puesto
+        const previa = await this.prisma.jornada.findUnique({ where: { id: data.idJornada } });
+        if (!previa) {
             throw new NotFoundException('No existe la jornada a la que intentas asociar la entrada');
         }
-        if (jornada.estado === "Finalizado" || jornada.estado === "Cancelado") {
-            throw new ConflictException('No se puede crear una entrada para una jornada finalizada o cancelada');
-        }
-        // Suspendida no vende hasta que se reprograme: recién ahí, ya activa, se le cargan entradas
-        if (jornada.estado === "Suspendido") {
-            throw new ConflictException(JORNADA_SUSPENDIDA);
-        }
-        const ocupados = (await lugaresOcupados(this.prisma, [jornada.id])).get(jornada.id) ?? 0;
-        if (ocupados + data.cantidad > jornada.capacidad) {
-            throw new ConflictException(`La cantidad de entradas excede la capacidad de la jornada. Capacidad restante: ${jornada.capacidad - ocupados}`);
-        }
-        await this.validarDescripcionDisponible(data.idJornada, data.descripcion);
         return this.prisma.$transaction(async (tx) => {
+            await bloquearEvento(tx, previa.idEvento);
+            const jornada = await tx.jornada.findUnique({ where: { id: data.idJornada } });
+            if (!jornada) {
+                throw new NotFoundException('No existe la jornada a la que intentas asociar la entrada');
+            }
+            if (jornada.estado === "Finalizado" || jornada.estado === "Cancelado") {
+                throw new ConflictException('No se puede crear una entrada para una jornada finalizada o cancelada');
+            }
+            // Suspendida no vende hasta que se reprograme: recién ahí, ya activa, se le cargan entradas
+            if (jornada.estado === "Suspendido") {
+                throw new ConflictException(JORNADA_SUSPENDIDA);
+            }
+            const ocupados = (await lugaresOcupados(tx, [jornada.id])).get(jornada.id) ?? 0;
+            if (ocupados + data.cantidad > jornada.capacidad) {
+                throw new ConflictException(`La cantidad de entradas excede la capacidad de la jornada. Capacidad restante: ${jornada.capacidad - ocupados}`);
+            }
+            await this.validarDescripcionDisponible(tx, data.idJornada, data.descripcion);
             const lote = await tx.entrada.create({ data });
             await this.auditar(tx, 'entradas.crear', lote.id, `Creó ${await describirLote(tx, lote)}: ${lote.cantidad} tickets a ${plata(lote.precio)}`);
             return lote;
-        });
+        }, { timeout: 20000 });
     }
 
     /*
@@ -111,51 +155,50 @@ export class EntradasService {
         const { idsJornadas, ...entrada } = data;
         this.validarNombreNoReservado(entrada.descripcion);
 
-        const jornadas = await this.prisma.jornada.findMany({
-            where: { id: { in: idsJornadas } },
-            orderBy: { fechaHoraInicio: 'asc' },
-        });
-        if (jornadas.length !== idsJornadas.length) {
-            throw new NotFoundException('Alguna de las jornadas elegidas no existe');
-        }
-        // Un lote "para todas las jornadas" es de UN evento: mezclar eventos es un error del cliente
-        if (new Set(jornadas.map((j) => j.idEvento)).size > 1) {
-            throw new BadRequestException('Las jornadas elegidas tienen que ser del mismo evento');
-        }
-
-        // Una sola consulta para todas: qué jornadas ya tienen una entrada con ese nombre
-        const lotesExistentes = await this.prisma.entrada.findMany({
-            where: { idJornada: { in: idsJornadas } },
-            select: { idJornada: true, descripcion: true },
-        });
-        const nombreOcupado = new Set(
-            lotesExistentes.filter((e) => mismoNombre(e.descripcion, entrada.descripcion)).map((e) => e.idJornada),
-        );
-
-        // Cuántos lugares tiene ya comprometidos cada jornada
-        const yaAsignadas = await lugaresOcupados(this.prisma, idsJornadas);
-
-        const problemas: string[] = [];
-        for (const jornada of jornadas) {
-            const cual = jornada.nombre || `La jornada del ${jornada.fechaHoraInicio.toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}`;
-
-            if (jornada.estado === 'Finalizado' || jornada.estado === 'Cancelado' || jornada.estado === 'Suspendido') {
-                problemas.push(`${cual}: está ${jornada.estado.toLowerCase()}`);
-                continue;
-            }
-            if (nombreOcupado.has(jornada.id)) {
-                problemas.push(`${cual}: ya tiene una entrada con ese nombre`);
-            }
-            const restante = jornada.capacidad - (yaAsignadas.get(jornada.id) ?? 0);
-            if (entrada.cantidad > restante) {
-                problemas.push(`${cual}: la cantidad supera la capacidad restante (${restante})`);
-            }
-        }
-        if (problemas.length > 0) {
-            throw new ConflictException(`No se creó el lote en ninguna jornada. ${problemas.join('. ')}`);
-        }
+        const idEvento = await this.eventoDeLasJornadas(idsJornadas);
 
         return this.prisma.$transaction(async (tx) => {
+            await bloquearEvento(tx, idEvento);
+            const jornadas = await tx.jornada.findMany({
+                where: { id: { in: idsJornadas } },
+                orderBy: { fechaHoraInicio: 'asc' },
+            });
+            if (jornadas.length !== idsJornadas.length) {
+                throw new NotFoundException('Alguna de las jornadas elegidas no existe');
+            }
+
+            // Una sola consulta para todas: qué jornadas ya tienen una entrada con ese nombre
+            const lotesExistentes = await tx.entrada.findMany({
+                where: { idJornada: { in: idsJornadas } },
+                select: { idJornada: true, descripcion: true },
+            });
+            const nombreOcupado = new Set(
+                lotesExistentes.filter((e) => mismoNombre(e.descripcion, entrada.descripcion)).map((e) => e.idJornada),
+            );
+
+            // Cuántos lugares tiene ya comprometidos cada jornada
+            const yaAsignadas = await lugaresOcupados(tx, idsJornadas);
+
+            const problemas: string[] = [];
+            for (const jornada of jornadas) {
+                const cual = jornada.nombre || `La jornada del ${jornada.fechaHoraInicio.toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}`;
+
+                if (jornada.estado === 'Finalizado' || jornada.estado === 'Cancelado' || jornada.estado === 'Suspendido') {
+                    problemas.push(`${cual}: está ${jornada.estado.toLowerCase()}`);
+                    continue;
+                }
+                if (nombreOcupado.has(jornada.id)) {
+                    problemas.push(`${cual}: ya tiene una entrada con ese nombre`);
+                }
+                const restante = jornada.capacidad - (yaAsignadas.get(jornada.id) ?? 0);
+                if (entrada.cantidad > restante) {
+                    problemas.push(`${cual}: la cantidad supera la capacidad restante (${restante})`);
+                }
+            }
+            if (problemas.length > 0) {
+                throw new ConflictException(`No se creó el lote en ninguna jornada. ${problemas.join('. ')}`);
+            }
+
             const creados: Prisma.EntradaGetPayload<object>[] = [];
             for (const jornada of jornadas) {
                 const lote = await tx.entrada.create({ data: { ...entrada, idJornada: jornada.id } });
@@ -163,7 +206,22 @@ export class EntradasService {
                 creados.push(lote);
             }
             return creados;
+        }, { timeout: 20000 });
+    }
+
+    // Un lote "para todas las jornadas" es de UN evento: mezclar eventos es un error del cliente
+    private async eventoDeLasJornadas(idsJornadas: number[]) {
+        const jornadas = await this.prisma.jornada.findMany({
+            where: { id: { in: idsJornadas } },
+            select: { idEvento: true },
         });
+        if (jornadas.length !== idsJornadas.length) {
+            throw new NotFoundException('Alguna de las jornadas elegidas no existe');
+        }
+        if (new Set(jornadas.map((j) => j.idEvento)).size > 1) {
+            throw new BadRequestException('Las jornadas elegidas tienen que ser del mismo evento');
+        }
+        return jornadas[0].idEvento;
     }
 
     async updateEntrada(id: number, data: UpdateEntradaDto) {
@@ -172,37 +230,31 @@ export class EntradasService {
         if (entrada.esBoleteria) {
             throw new ConflictException(SOLO_DESDE_BOLETERIA);
         }
-        if (entrada.estado === 'Anulado') {
-            throw new ConflictException('No se puede modificar un lote anulado');
-        }
-        /*
-            Publicado (u impreso) el lote, sus tickets ya existen con su número
-            y su precio: cambiar la cantidad o el precio los dejaría desfasados.
-            Solo se puede corregir el nombre.
-        */
-        if (entrada.estado !== 'Borrador' && (data.cantidad !== undefined || data.precio !== undefined)) {
-            throw new ConflictException('La cantidad y el precio de un lote publicado ya no se pueden cambiar: creá otro lote');
-        }
-        if (data.descripcion) {
-            await this.validarDescripcionDisponible(entrada.idJornada, data.descripcion, id)
-        }
-        if (data.cantidad !== undefined) {
-            // Sin contar este mismo lote: su cantidad vieja se reemplaza por la nueva
-            const ocupados = (await lugaresOcupados(this.prisma, [entrada.idJornada], id)).get(entrada.idJornada) ?? 0;
-            if (ocupados + data.cantidad > entrada.jornada.capacidad) {
-                throw new ConflictException(`La cantidad de entradas excede la capacidad de la jornada. Capacidad restante: ${entrada.jornada.capacidad - ocupados}`);
-            }
-        }
-
         return this.prisma.$transaction(async (tx) => {
+            await bloquearEvento(tx, entrada.jornada.idEvento);
+            // Con el lote bloqueado y leído de nuevo: pudo publicarse o imprimirse recién
+            const actual = await this.bloquearLote(tx, id);
+            this.exigirEditable(actual, data);
+            if (data.descripcion) {
+                await this.validarDescripcionDisponible(tx, actual.idJornada, data.descripcion, id);
+            }
+            if (data.cantidad !== undefined) {
+                const { capacidad } = await tx.jornada.findUniqueOrThrow({ where: { id: actual.idJornada } });
+                // Sin contar este mismo lote: su cantidad vieja se reemplaza por la nueva
+                const ocupados = (await lugaresOcupados(tx, [actual.idJornada], id)).get(actual.idJornada) ?? 0;
+                if (ocupados + data.cantidad > capacidad) {
+                    throw new ConflictException(`La cantidad de entradas excede la capacidad de la jornada. Capacidad restante: ${capacidad - ocupados}`);
+                }
+            }
             const actualizado = await tx.entrada.update({ where: { id }, data });
-            await this.auditar(tx, 'entradas.editar', id, detalleEdicion(await describirLote(tx, entrada), describirCambios(entrada, data, {
+            await this.auditar(tx, 'entradas.editar', id, detalleEdicion(await describirLote(tx, actual), describirCambios(actual, data, {
                 descripcion: 'Nombre',
                 precio: ['Precio', plata],
                 cantidad: ['Cantidad', simple],
             })));
             return actualizado;
-        });
+        // Con margen: puede tener que esperar a que termine de emitirse un lote grande
+        }, { timeout: 20000 });
     }
 
     /*
@@ -225,10 +277,18 @@ export class EntradasService {
             throw new ConflictException('Solo se pueden publicar lotes en borrador');
         }
         return this.prisma.$transaction(async (tx) => {
-            const publicado = await publicarLoteOnline(tx, entrada);
-            await this.auditar(tx, 'entradas.publicar', id, `Publicó ${await describirLote(tx, entrada)}: ${entrada.cantidad} tickets a la venta`);
+            await bloquearEvento(tx, entrada.jornada.idEvento);
+            // La jornada pudo suspenderse o cerrarse recién
+            await this.exigirJornadaActiva(tx, entrada.idJornada, 'No se puede publicar una entrada de una jornada que no está activa');
+            // Los tickets se crean con el precio y la cantidad leídos con el lote bloqueado
+            const actual = await this.bloquearLote(tx, id);
+            if (actual.estado !== 'Borrador') {
+                throw new ConflictException('Solo se pueden publicar lotes en borrador');
+            }
+            const publicado = await publicarLoteOnline(tx, actual);
+            await this.auditar(tx, 'entradas.publicar', id, `Publicó ${await describirLote(tx, actual)}: ${actual.cantidad} tickets a la venta`);
             return publicado;
-        });
+        }, { timeout: 20000 });
     }
 
     /*
@@ -343,17 +403,29 @@ export class EntradasService {
 
         // Con el PDF listo, se guardan los tickets y el lote queda impreso (todo o nada)
         await this.prisma.$transaction(async (tx) => {
-            // Otro usuario pudo imprimirlo mientras se armaba el PDF: solo se pasa si sigue en Borrador
+            await bloquearEvento(tx, entrada.jornada.idEvento);
+            // Mientras se armaba el PDF la jornada pudo suspenderse o cerrarse
+            await this.exigirJornadaActiva(tx, entrada.idJornada, 'No se puede imprimir un lote de una jornada que no está activa');
+            /*
+                Mientras se armaba el PDF otro usuario pudo imprimirlo o editarlo:
+                solo se guarda si sigue en Borrador y con los mismos datos con los
+                que se armó. La actualización además bloquea el lote.
+            */
             const impreso = await tx.entrada.updateMany({
-                where: { id, estado: 'Borrador' },
+                where: { id, estado: 'Borrador', precio: entrada.precio, cantidad: entrada.cantidad, descripcion: entrada.descripcion },
                 data: { estado: 'Disponible' },
             });
             if (impreso.count === 0) {
-                throw new ConflictException('Este lote ya fue impreso, no se puede volver a imprimir');
+                const actual = await this.bloquearLote(tx, id);
+                throw new ConflictException(
+                    actual.estado === 'Borrador'
+                        ? 'El lote cambió mientras se armaba el PDF: volvé a imprimirlo'
+                        : 'Este lote ya fue impreso, no se puede volver a imprimir',
+                );
             }
             await tx.ticketEvento.createMany({ data: nuevosTickets });
             await this.auditar(tx, 'entradas.imprimir', id, `Imprimió ${await describirLote(tx, entrada)}: ${nuevosTickets.length} tickets`);
-        });
+        }, { timeout: 20000 });
 
         return bufferPDF;
     }
@@ -364,26 +436,27 @@ export class EntradasService {
         publicado o impreso ya los tiene y se anula (anularEntrada).
     */
     async deleteEntrada(id: number) {
-        const entrada = await this.obtenerEntrada(id);
-        /*
-            La boletería se puede quitar mientras no haya vendido nada. Si ya
-            tuvo ventas, sus tickets la necesitan (y los informes también):
-            en vez de borrarla, se pausa.
-        */
-        if (entrada.esBoleteria) {
-            const tickets = await this.prisma.ticketEvento.count({ where: { idEntrada: id } });
-            if (tickets > 0) {
-                throw new ConflictException('La boletería ya tuvo ventas: no se puede quitar, pausala');
-            }
-        } else if (entrada.estado !== "Borrador") {
-            throw new ConflictException('Un lote publicado o impreso no se elimina: se anula');
-        }
         return this.prisma.$transaction(async (tx) => {
+            // Bloqueado: no se borra un lote que se está emitiendo, ni una boletería mientras vende
+            const entrada = await this.bloquearLote(tx, id);
+            /*
+                La boletería se puede quitar mientras no haya vendido nada. Si ya
+                tuvo ventas, sus tickets la necesitan (y los informes también):
+                en vez de borrarla, se pausa.
+            */
+            if (entrada.esBoleteria) {
+                const tickets = await tx.ticketEvento.count({ where: { idEntrada: id } });
+                if (tickets > 0) {
+                    throw new ConflictException('La boletería ya tuvo ventas: no se puede quitar, pausala');
+                }
+            } else if (entrada.estado !== "Borrador") {
+                throw new ConflictException('Un lote publicado o impreso no se elimina: se anula');
+            }
             const descripcion = `Eliminó ${await describirLote(tx, entrada)}`;
             const eliminado = await tx.entrada.delete({ where: { id } });
             await this.auditar(tx, 'entradas.eliminar', id, descripcion);
             return eliminado;
-        });
+        }, { timeout: 20000 });
     }
 
     /*
@@ -394,24 +467,24 @@ export class EntradasService {
         Todo o nada: si una jornada tiene un problema, no se toca ninguna.
     */
     async configurarBoleteria(data: ConfigurarBoleteriaDto) {
-        const jornadas = await this.prisma.jornada.findMany({
-            where: { id: { in: data.idsJornadas } },
-            orderBy: { fechaHoraInicio: 'asc' },
-        });
-        if (jornadas.length !== data.idsJornadas.length) {
-            throw new NotFoundException('Alguna de las jornadas elegidas no existe');
-        }
-        if (new Set(jornadas.map((j) => j.idEvento)).size > 1) {
-            throw new BadRequestException('Las jornadas elegidas tienen que ser del mismo evento');
-        }
-        // Igual que los lotes: no en jornadas cerradas, ni en suspendidas (se configura al reprogramarla)
-        const noAptas = jornadas.filter((j) => j.estado === 'Finalizado' || j.estado === 'Cancelado' || j.estado === 'Suspendido');
-        if (noAptas.length > 0) {
-            const nombres = noAptas.map((j) => j.nombre ?? j.fechaHoraInicio.toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' }));
-            throw new ConflictException(`No se configura la boletería de jornadas finalizadas, canceladas o suspendidas: ${nombres.join(', ')}`);
-        }
+        const idEvento = await this.eventoDeLasJornadas(data.idsJornadas);
 
         return this.prisma.$transaction(async (tx) => {
+            await bloquearEvento(tx, idEvento);
+            const jornadas = await tx.jornada.findMany({
+                where: { id: { in: data.idsJornadas } },
+                orderBy: { fechaHoraInicio: 'asc' },
+            });
+            if (jornadas.length !== data.idsJornadas.length) {
+                throw new NotFoundException('Alguna de las jornadas elegidas no existe');
+            }
+            // Igual que los lotes: no en jornadas cerradas, ni en suspendidas (se configura al reprogramarla)
+            const noAptas = jornadas.filter((j) => j.estado === 'Finalizado' || j.estado === 'Cancelado' || j.estado === 'Suspendido');
+            if (noAptas.length > 0) {
+                const nombres = noAptas.map((j) => j.nombre ?? j.fechaHoraInicio.toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' }));
+                throw new ConflictException(`No se configura la boletería de jornadas finalizadas, canceladas o suspendidas: ${nombres.join(', ')}`);
+            }
+
             const existentes = await tx.entrada.findMany({
                 where: { idJornada: { in: data.idsJornadas }, esBoleteria: true },
             });
@@ -447,7 +520,7 @@ export class EntradasService {
                     : `Habilitó la boletería en ${await describirLote(tx, boleteria)} a ${plata(boleteria.precio)}`);
             }
             return resultado;
-        });
+        }, { timeout: 20000 });
     }
 
     // "General Boletería" es el nombre de la boletería: ningún lote común puede usarlo
@@ -458,9 +531,9 @@ export class EntradasService {
     }
 
     // El nombre solo tiene que ser único dentro de la jornada: "General" puede repetirse en cada día
-    private async validarDescripcionDisponible(idJornada: number, descripcion: string, idIgnorado?: number) {
+    private async validarDescripcionDisponible(db: Prisma.TransactionClient, idJornada: number, descripcion: string, idIgnorado?: number) {
         this.validarNombreNoReservado(descripcion);
-        const otros = await this.prisma.entrada.findMany({
+        const otros = await db.entrada.findMany({
             where: { idJornada, id: idIgnorado ? { not: idIgnorado } : undefined },
             select: { descripcion: true },
         });

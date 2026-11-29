@@ -54,16 +54,37 @@ export class ProductosService {
         });
     }
 
-    async update(id: number, data: UpdateProductoDto) {
-        const producto = await this.findOne(id);
-        if (!producto) {
-            throw new NotFoundException('No existe el producto que intentás editar');
+    /*
+        Cada venta del buffet guarda el precio, pero no el tipo: los informes
+        separan comida y bebida mirando el tipo que el producto tiene hoy.
+        Cambiárselo a uno ya vendido movería también las ventas viejas de una
+        columna a la otra. Las ventas anuladas no cuentan: no aparecen en los
+        informes.
+    */
+    private async validarCambioDeTipo(id: number, db: Prisma.TransactionClient) {
+        const ventas = await db.detalleVentaBuffet.count({
+            where: { idProducto: id, ventaBuffet: { estado: 'Registrada' } },
+        });
+        if (ventas > 0) {
+            throw new ConflictException(
+                'No se puede cambiar el tipo: el producto ya tiene ventas y cambiarían los informes de esos eventos',
+            );
         }
+    }
 
+    async update(id: number, data: UpdateProductoDto) {
         return this.prisma.$transaction(async (tx) => {
+            // El mismo candado que la lista de los eventos y las ventas del buffet (ver venta-buffet.service)
+            await bloquear(tx, 'productos');
+            const producto = await tx.producto.findUnique({ where: { id } });
+            if (!producto) {
+                throw new NotFoundException('No existe el producto que intentás editar');
+            }
             if (data.nombre) {
-                await bloquear(tx, 'productos');
                 await this.validarNombreDisponible(data.nombre, id, tx);
+            }
+            if (data.tipo && data.tipo !== producto.tipo) {
+                await this.validarCambioDeTipo(id, tx);
             }
             const actualizado = await tx.producto.update({ where: { id }, data });
             await registrarAuditoria(tx, {
@@ -77,29 +98,28 @@ export class ProductosService {
     }
 
     async remove(id: number) {
-        const producto = await this.findOne(id);
-        if (!producto) {
-            throw new NotFoundException('No existe el producto que intentás eliminar');
-        }
-
-        /*
-            Un producto que ya se vendió es parte del historial del buffet: si lo
-            borráramos, esas ventas quedarían apuntando a la nada. En ese caso el
-            camino correcto es marcarlo como Descontinuado.
-        */
-        const ventas = await this.prisma.detalleVentaBuffet.count({ where: { idProducto: id } });
-        if (ventas !== 0) {
-            throw new ConflictException(
-                'No se puede eliminar: el producto tiene ventas registradas. Marcalo como Descontinuado en vez de eliminarlo',
-            );
-        }
-
-        const eventos = await this.prisma.productoEvento.count({ where: { idProducto: id } });
-        if (eventos !== 0) {
-            throw new ConflictException('No se puede eliminar: el producto está asignado a uno o más eventos');
-        }
-
         return this.prisma.$transaction(async (tx) => {
+            // Con el candado: nadie lo asigna a un evento ni lo vende mientras se revisa (y un segundo borrado no lo encuentra)
+            await bloquear(tx, 'productos');
+            const producto = await tx.producto.findUnique({ where: { id } });
+            if (!producto) {
+                throw new NotFoundException('No existe el producto que intentás eliminar');
+            }
+
+            /*
+                Un producto que ya se vendió es parte del historial del buffet: si lo
+                borráramos, esas ventas quedarían apuntando a la nada. En ese caso el
+                camino correcto es marcarlo como Descontinuado.
+            */
+            if ((await tx.detalleVentaBuffet.count({ where: { idProducto: id } })) !== 0) {
+                throw new ConflictException(
+                    'No se puede eliminar: el producto tiene ventas registradas. Marcalo como Descontinuado en vez de eliminarlo',
+                );
+            }
+            if ((await tx.productoEvento.count({ where: { idProducto: id } })) !== 0) {
+                throw new ConflictException('No se puede eliminar: el producto está asignado a uno o más eventos');
+            }
+
             const eliminado = await tx.producto.delete({ where: { id } });
             await registrarAuditoria(tx, {
                 codigo: 'productos.eliminar',

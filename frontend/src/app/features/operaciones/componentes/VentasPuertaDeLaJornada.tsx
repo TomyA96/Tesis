@@ -23,7 +23,8 @@ const tickets = (n: number) => `${n} ${n === 1 ? "ticket" : "tickets"}`;
     reemisión quedan tachados) y quién la anuló o reemitió.
 
     Anular: solo si ningún ticket entró todavía. Reemitir: anula los tickets
-    que no entraron y saca otros nuevos, sin cobrar de nuevo.
+    que no entraron y saca otros nuevos, sin cobrar de nuevo. Cada vendedor ve
+    sus ventas (el administrador, todas): eso lo decide el backend.
 */
 const VentasPuertaDeLaJornada = ({ datos, onAnular, onReemitir }: VentasPuertaDeLaJornadaProps) => {
     const [abierta, setAbierta] = useState(false);
@@ -31,17 +32,18 @@ const VentasPuertaDeLaJornada = ({ datos, onAnular, onReemitir }: VentasPuertaDe
     const [confirmacion, setConfirmacion] = useState<{ accion: "anular" | "reemitir"; venta: VentaPuerta } | null>(null);
 
     const ventas = datos?.ventas ?? [];
+    const titulo = datos?.soloPropias ? "Mis ventas en la boletería" : "Ventas de la boletería";
 
     return (
-        <section aria-label="Ventas en puerta de la jornada" className="rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <section aria-label={titulo}className="rounded-2xl border border-slate-200 bg-white shadow-sm">
             <button
                 type="button"
                 onClick={() => setAbierta((a) => !a)}
                 aria-expanded={abierta}
-                className="flex w-full cursor-pointer items-center justify-between gap-4 px-6 py-4 text-left"
+                className="flex w-full cursor-pointer items-center justify-between gap-4 px-3 py-4 text-left sm:px-6"
             >
                 <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                    <span className="font-semibold text-slate-900">Ventas de la boletería</span>
+                    <span className="font-semibold text-slate-900">{titulo}</span>
                     <span className="text-sm text-slate-500">
                         {datos
                             ? `${datos.cantidad} ${datos.cantidad === 1 ? "venta" : "ventas"} · ${tickets(datos.tickets)}`
@@ -62,7 +64,7 @@ const VentasPuertaDeLaJornada = ({ datos, onAnular, onReemitir }: VentasPuertaDe
             {abierta && datos && (
                 <div className="border-t border-slate-100">
                     {/* Lo que tendría que haber en la caja de la boletería, por medio de pago */}
-                    <div className="flex flex-wrap gap-x-6 gap-y-1 bg-slate-50 px-6 py-3 text-sm text-slate-600">
+                    <div className="flex flex-wrap gap-x-6 gap-y-1 bg-slate-50 px-3 py-3 sm:px-6 text-sm text-slate-600">
                         {datos.porMedioPago.map((m) => (
                             <span key={m.medioPago}>
                                 {m.medioPago}: <strong className="text-slate-900">{formatPrecio(Number(m.total))}</strong>
@@ -71,7 +73,9 @@ const VentasPuertaDeLaJornada = ({ datos, onAnular, onReemitir }: VentasPuertaDe
                     </div>
 
                     {ventas.length === 0 ? (
-                        <p className="px-6 py-6 text-sm text-slate-400">Todavía no hay ventas en la boletería.</p>
+                        <p className="px-3 py-6 sm:px-6 text-sm text-slate-400">
+                            {datos.soloPropias ? "Todavía no registraste ventas en la boletería." : "Todavía no hay ventas en la boletería."}
+                        </p>
                     ) : (
                         <ul className="max-h-96 divide-y divide-slate-100 overflow-y-auto">
                             {ventas.map((venta) => {
@@ -79,14 +83,16 @@ const VentasPuertaDeLaJornada = ({ datos, onAnular, onReemitir }: VentasPuertaDe
                                 const verDetalle = detalleAbierto === venta.id;
                                 const vigentes = venta.tickets.filter((t) => t.estado === "Vendido");
                                 const algunoEntro = venta.tickets.some((t) => t.estado === "Usado");
+                                // Anularla devolvería dos veces la plata de ese ticket
+                                const algunoDevuelto = venta.tickets.some((t) => t.estado === "Reembolsado");
                                 return (
                                     <li key={venta.id}>
-                                        <div className="flex items-center gap-3 px-6 py-3">
+                                        <div className="flex flex-col gap-2 px-3 py-3 sm:px-6 md:flex-row md:items-center md:gap-3">
                                             <button
                                                 type="button"
                                                 onClick={() => setDetalleAbierto(verDetalle ? null : venta.id)}
                                                 aria-expanded={verDetalle}
-                                                className="grid flex-1 cursor-pointer grid-cols-[4rem_3.5rem_4.5rem_1fr_5rem_7rem] items-center gap-3 text-left text-sm"
+                                                className="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 text-left text-sm md:grid md:flex-1 md:grid-cols-[4rem_3.5rem_4.5rem_1fr_5rem_7rem] md:gap-3"
                                             >
                                                 <span className="font-semibold text-slate-800">N° {venta.id}</span>
                                                 <span className="text-slate-500">{horaArgentina(venta.fechaHora)}</span>
@@ -100,11 +106,11 @@ const VentasPuertaDeLaJornada = ({ datos, onAnular, onReemitir }: VentasPuertaDe
                                                     )}
                                                 </span>
                                                 <span className="text-slate-600">{venta.medioPago}</span>
-                                                <span className={cn("text-right font-semibold tabular-nums", anulada ? "text-slate-400 line-through" : "text-slate-900")}>
+                                                <span className={cn("ml-auto text-right font-semibold tabular-nums md:ml-0", anulada ? "text-slate-400 line-through" : "text-slate-900")}>
                                                     {formatPrecio(Number(venta.total))}
                                                 </span>
                                             </button>
-                                            <div className="flex w-44 shrink-0 justify-end gap-2">
+                                            <div className="flex justify-end gap-2 md:w-44 md:shrink-0">
                                                 {anulada ? (
                                                     <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-700">Anulada</span>
                                                 ) : (
@@ -114,7 +120,7 @@ const VentasPuertaDeLaJornada = ({ datos, onAnular, onReemitir }: VentasPuertaDe
                                                                 Reemitir
                                                             </Btn>
                                                         )}
-                                                        {!algunoEntro && (
+                                                        {!algunoEntro && !algunoDevuelto && (
                                                             <Btn variant="outline" size="sm" onClick={() => setConfirmacion({ accion: "anular", venta })}>
                                                                 Anular
                                                             </Btn>
@@ -125,7 +131,7 @@ const VentasPuertaDeLaJornada = ({ datos, onAnular, onReemitir }: VentasPuertaDe
                                         </div>
 
                                         {verDetalle && (
-                                            <div className="mx-6 mb-3 flex flex-col gap-1 rounded-xl bg-slate-50 px-4 py-3 text-sm">
+                                            <div className="mx-3 sm:mx-6 mb-3 flex flex-col gap-1 rounded-xl bg-slate-50 px-4 py-3 text-sm">
                                                 <p className="text-slate-600">
                                                     {tickets(venta.cantidad)} a {formatPrecio(Number(venta.precioUnitario))} c/u
                                                 </p>
@@ -141,6 +147,7 @@ const VentasPuertaDeLaJornada = ({ datos, onAnular, onReemitir }: VentasPuertaDe
                                                         >
                                                             #{t.numero}
                                                             {t.estado === "Usado" && " (entró)"}
+                                                            {t.estado === "Reembolsado" && " (devuelto)"}
                                                         </span>
                                                     ))}
                                                 </p>

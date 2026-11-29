@@ -1,9 +1,10 @@
-import { Controller, Get, Param, ParseIntPipe, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { InformesService } from './informes.service';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { Permisos } from '../auth/decorators/permisos.decorator';
 import { ParseIdPipe } from '../utils/parse-id.pipe';
+import { ParseAnioPipe } from '../utils/parse-anio.pipe';
 
 @UseGuards(AuthGuard, PermissionsGuard)
 @Controller('informes')
@@ -20,7 +21,7 @@ export class InformesController {
     // GET /informes/resumen-anual?anio=2026 → totales, datos de los gráficos y la tabla de eventos del año
     @Permisos('informes.ver')
     @Get('resumen-anual')
-    resumenAnual(@Query('anio', ParseIntPipe) anio: number) {
+    resumenAnual(@Query('anio', ParseAnioPipe) anio: number) {
         return this.informesService.resumenAnual(anio);
     }
 

@@ -141,7 +141,7 @@ const GeneradorJornadas = ({ jornadas, onGenerar }: GeneradorJornadasProps) => {
     };
 
     return (
-        <div className="flex flex-col gap-4 rounded-lg border border-gray-200 p-4">
+        <div className="flex flex-col gap-4 rounded-lg border border-gray-200 p-2 sm:p-4">
             <div className="flex flex-col gap-0.5">
                 <span className="text-sm font-semibold text-gray-700">Generar jornadas desde el calendario</span>
                 <span className="text-xs text-gray-500">
@@ -151,7 +151,7 @@ const GeneradorJornadas = ({ jornadas, onGenerar }: GeneradorJornadasProps) => {
             </div>
 
             <div className="flex flex-wrap items-start gap-6">
-                <div className="flex flex-col gap-1">
+                <div className="flex max-w-full flex-col gap-1 overflow-x-auto">
                     <CalendarioJornadas seleccionados={dias} diasCargados={diasCargados} onChange={handleDiasChange} />
                     {diasCargados.length > 0 && (
                         <span className="flex items-center gap-1.5 text-xs text-gray-500">
@@ -182,7 +182,7 @@ const GeneradorJornadas = ({ jornadas, onGenerar }: GeneradorJornadasProps) => {
                         <Input label="Duración (horas)" name="duracion" type="number" min={1} step={1} value={valores.duracion} onChange={handleChange} />
                         <Input label="Capacidad" name="capacidad" type="number" min={1} value={valores.capacidad} onChange={handleChange} />
                     </div>
-                    <Input label="Dirección" name="direccion" type="text" value={valores.direccion} onChange={handleChange} />
+                    <Input label="Dirección" name="direccion" type="text" maxLength={200} value={valores.direccion} onChange={handleChange} />
 
                     <fieldset className="flex flex-col gap-1">
                         <legend className="mb-1 text-sm font-medium text-gray-700">Nombre de las jornadas</legend>

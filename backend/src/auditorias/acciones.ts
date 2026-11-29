@@ -78,6 +78,7 @@ export const ACCIONES = {
     'reembolsos.aprobar': accion('Aprobar reembolso', 'Eventos'),
     'reembolsos.rechazar': accion('Rechazar reembolso', 'Eventos'),
     'compras.reenviar': accion('Reenviar entradas por mail', 'Eventos'),
+    'compras.devolverPago': accion('Registrar devolución de un pago', 'Eventos'),
 
     // Catálogos y puntos de venta
     'productos.crear': accion('Crear producto', 'Administración'),

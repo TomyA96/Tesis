@@ -39,7 +39,8 @@ const EncabezadoPagina = ({ icono, seccion, titulo, etiqueta, detalle, acciones,
             <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-600 ring-1 ring-blue-100 [&>svg]:h-6 [&>svg]:w-6">
                 {icono}
             </span>
-            <div className="min-w-0 flex-1">
+            {/* Con ancho de referencia: si el título y las acciones no entran juntos, las acciones bajan */}
+            <div className="min-w-0 flex-1 basis-40">
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">{seccion}</p>
                 <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-2xl font-bold tracking-tight text-slate-900">{titulo}</h1>

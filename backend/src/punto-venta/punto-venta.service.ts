@@ -87,27 +87,32 @@ export class PuntoVentaService {
     }
 
     async remove(id: number) {
-        const puntoVenta = await this.obtener(id);
-
-        /*
-            Si alguna vez se le asignaron tickets, el local forma parte de la
-            historia de esas ventas y rendiciones: no se borra, se desactiva.
-            No alcanza con mirar los tickets que tiene hoy: si se le quitaron
-            después de una entrega, la entrega (y su comprobante) sigue
-            apuntando a él, y borrarlo daba un error 500 de la base.
-        */
-        const [tickets, entregas, rendiciones] = await Promise.all([
-            this.prisma.ticketEvento.count({ where: { idPuntoVenta: id } }),
-            this.prisma.entrega.count({ where: { idPuntoVenta: id } }),
-            this.prisma.rendicion.count({ where: { idPuntoVenta: id } }),
-        ]);
-        if (tickets + entregas + rendiciones > 0) {
-            throw new ConflictException(
-                'No se puede eliminar: el punto de venta ya tuvo tickets asignados. Desactivalo en vez de eliminarlo',
-            );
-        }
-
         return this.prisma.$transaction(async (tx) => {
+            /*
+                La fila queda tomada hasta el final: una entrega al mismo local
+                espera, y la que llegó antes ya se ve al contar.
+            */
+            await tx.$queryRaw`SELECT id FROM puntos_venta WHERE id = ${id} FOR UPDATE`;
+            const puntoVenta = await tx.puntoVenta.findUnique({ where: { id } });
+            if (!puntoVenta) {
+                throw new NotFoundException('No existe el punto de venta');
+            }
+            /*
+                Si alguna vez se le asignaron tickets, el local forma parte de la
+                historia de esas ventas y rendiciones: no se borra, se desactiva.
+                No alcanza con mirar los tickets que tiene hoy: si se le quitaron
+                después de una entrega, la entrega (y su comprobante) sigue
+                apuntando a él, y borrarlo daba un error 500 de la base.
+            */
+            const tickets = await tx.ticketEvento.count({ where: { idPuntoVenta: id } });
+            const entregas = await tx.entrega.count({ where: { idPuntoVenta: id } });
+            const rendiciones = await tx.rendicion.count({ where: { idPuntoVenta: id } });
+            if (tickets + entregas + rendiciones > 0) {
+                throw new ConflictException(
+                    'No se puede eliminar: el punto de venta ya tuvo tickets asignados. Desactivalo en vez de eliminarlo',
+                );
+            }
+
             const eliminado = await tx.puntoVenta.delete({ where: { id } });
             await registrarAuditoria(tx, {
                 codigo: 'puntosVenta.eliminar',
@@ -116,6 +121,6 @@ export class PuntoVentaService {
                 idRegistro: id,
             });
             return eliminado;
-        });
+        }, { timeout: 20000 });
     }
 }

@@ -1,3 +1,4 @@
+import type { MedioDevolucion } from "./reembolsosService";
 import { api } from "./api";
 import type { EstadoOrden } from "./comprasService";
 
@@ -52,6 +53,11 @@ export interface OrdenOnline {
     // Null = el mail con las entradas nunca salió
     emailEnviadoEn: string | null;
     cliente: { nombre: string; dni: string; email: string; telefono: string | null } | null;
+    // Un pago que no dio entradas: cuándo se detectó, por qué y, si ya se devolvió, cuándo y cómo
+    pagoADevolverEn: string | null;
+    pagoADevolverMotivo: string | null;
+    pagoDevueltoEn: string | null;
+    pagoDevueltoMedio: MedioDevolucion | null;
     cantidad: number;
     detalles: {
         cantidad: number;
@@ -79,6 +85,7 @@ export interface FiltrosTickets {
 export interface FiltrosOrdenes {
     estado?: EstadoOrden;
     mail?: "si" | "no";
+    pago?: "aDevolver" | "devuelto";
     buscar?: string;
     pagina?: number;
 }
@@ -100,10 +107,16 @@ export function getTicketsVendidos(idEvento: number, filtros: FiltrosTickets) {
 }
 
 export function getOrdenesOnline(idEvento: number, filtros: FiltrosOrdenes) {
-    return api.get<Pagina<OrdenOnline>>(`/ventas/ordenes?${query({ idEvento, ...filtros })}`);
+    // pagosADevolver: cuántos hay en todo el evento, sin importar los filtros
+    return api.get<Pagina<OrdenOnline> & { pagosADevolver: number }>(`/ventas/ordenes?${query({ idEvento, ...filtros })}`);
 }
 
-// Sin email se mandan al que ya tiene el cliente; con email, se corrige el del cliente y se mandan ahí
+// La plata de un pago que no dio entradas ya se devolvió (por fuera del sistema)
+export function registrarDevolucionDePago(idOrden: number, medio: MedioDevolucion) {
+    return api.put<{ idOrden: number }>(`/compras/${idOrden}/devolucion-pago`, { medio });
+}
+
+// Sin email se mandan al de la compra; con email, se corrige el de esa compra y se mandan ahí
 export function reenviarEntradas(idOrden: number, email?: string) {
     return api.post<{ idOrden: number; email: string; emailCorregido: boolean }>(
         `/compras/${idOrden}/reenviar-entradas`,

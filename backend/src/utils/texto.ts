@@ -33,6 +33,10 @@ export const normalizarEspacios = (texto: string) => texto.replace(INVISIBLES, '
 export const limpiarTexto = ({ value }: { value: unknown }) =>
     typeof value === 'string' ? normalizarEspacios(value) : value;
 
+// Un teléfono con solo espacios es lo mismo que no cargarlo (queda null y no pasa por las reglas)
+export const limpiarTelefono = ({ value }: { value: unknown }) =>
+    typeof value === 'string' ? normalizarEspacios(value) || null : value;
+
 // Email sin espacios y en minúsculas: "AUDIO@x.com" y "audio@x.com" son el mismo
 export const normalizarEmail = ({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim().toLowerCase() : value;

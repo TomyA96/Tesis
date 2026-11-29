@@ -2,6 +2,8 @@ import Header from "../../../ui/componentes/Header";
 import ContenedorDatos from "../../../ui/componentes/ContenedorDatos";
 import GenericTable from "../../../ui/componentes/GenericTable/GenericTable";
 import Btn from "../../../ui/componentes/Btn";
+import LinkBtn from "../../../ui/componentes/LinkBtn";
+import { formatPrecio } from "../../../utils/formatoPrecio";
 import Etiqueta from "../../../ui/componentes/Etiqueta";
 import ListarProductosEvento from "../componentes/ListarProductosEvento";
 import { useEffect, useState } from "react";
@@ -74,6 +76,17 @@ const AdministrarEventoPage = () => {
     const [gastoSeleccionado, setGastoSeleccionado] = useState<GastoEvento | null>(null);
     const [ingresoSeleccionado, setIngresoSeleccionado] = useState<IngresoEvento | null>(null);
     const [error, setError] = useState("");
+    // Si el evento no se pudo cargar (por ejemplo, no existe), con el id de la dirección que falló
+    const [sinEvento, setSinEvento] = useState<{ id: string | undefined; motivo: string } | null>(null);
+
+    /*
+        Qué admite el evento según su estado, igual que el servidor: la lista de
+        productos solo se arma con el evento activo; los gastos e ingresos, desde
+        que se publica y también ya finalizado (hay pagos que llegan después).
+        Mientras no cargó el evento no se ofrece ninguna de las dos cosas.
+    */
+    const puedeModificarLista = evento?.estado === "Activo";
+    const admiteMovimientos = !!evento && evento.estado !== "Borrador";
 
     // Separadas para poder recargar solo la tabla que cambió después de registrar
     const cargarGastos = () =>
@@ -94,11 +107,11 @@ const AdministrarEventoPage = () => {
     useEffect(() => {
         getEvento(id)
             .then(setEvento)
-            .catch(() => setError("No se pudo cargar el evento"));
+            .catch((err) => setSinEvento({ id: idEvento, motivo: err instanceof Error ? err.message : "No se pudo cargar el evento" }));
         if (veGastos) cargarGastos();
         if (veIngresos) cargarIngresos();
         if (veProductos) cargarProductosEvento();
-    }, [id, veGastos, veIngresos, veProductos]);
+    }, [id, idEvento, veGastos, veIngresos, veProductos]);
 
     // Catálogos que usan los formularios de gasto e ingreso
     useEffect(() => {
@@ -107,6 +120,20 @@ const AdministrarEventoPage = () => {
         if (veFuentes) getFuentesIngreso().then(setFuentes).catch(() => setError("No se pudieron cargar las fuentes de ingreso"));
         if (veProductos) getProductos().then(setProductos).catch(() => setError("No se pudieron cargar los productos"));
     }, [veRubros, veProveedores, veFuentes, veProductos]);
+
+    // Sin evento no hay nada que administrar: se dice por qué, en vez de mostrar tablas vacías
+    if (sinEvento && sinEvento.id === idEvento) {
+        return (
+            <main className="flex flex-col gap-6 px-6 pb-8">
+                <ContenedorDatos className="flex flex-col items-center gap-4 p-10 text-center">
+                    <h2 role="alert" className="text-lg font-semibold text-gray-800">{sinEvento.motivo}</h2>
+                    <LinkBtn variant="outline" to={RUTAS.administracion.inicio}>
+                        Volver a Administración
+                    </LinkBtn>
+                </ContenedorDatos>
+            </main>
+        );
+    }
 
     return (
         <main className="flex flex-col gap-6 px-6 pb-8">
@@ -138,7 +165,7 @@ const AdministrarEventoPage = () => {
                 isOpen={modalActivo === "eliminarGasto"}
                 title="Eliminar gasto"
                 mensaje="Desea confirmar la eliminación del gasto"
-                entidad={gastoSeleccionado ? `${gastoSeleccionado.rubro} - $${gastoSeleccionado.monto}` : ""}
+                entidad={gastoSeleccionado ? `${gastoSeleccionado.rubro} - ${formatPrecio(Number(gastoSeleccionado.monto))}` : ""}
                 onConfirmar={async () => {
                     if (!gastoSeleccionado) return;
                     await deleteGasto(gastoSeleccionado.id);
@@ -151,7 +178,7 @@ const AdministrarEventoPage = () => {
                 isOpen={modalActivo === "eliminarIngreso"}
                 title="Eliminar ingreso"
                 mensaje="Desea confirmar la eliminación del ingreso"
-                entidad={ingresoSeleccionado ? `${ingresoSeleccionado.rubro} - $${ingresoSeleccionado.monto}` : ""}
+                entidad={ingresoSeleccionado ? `${ingresoSeleccionado.rubro} - ${formatPrecio(Number(ingresoSeleccionado.monto))}` : ""}
                 onConfirmar={async () => {
                     if (!ingresoSeleccionado) return;
                     await deleteIngreso(ingresoSeleccionado.id);
@@ -188,10 +215,12 @@ const AdministrarEventoPage = () => {
             {error && <p className="rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
 
             {/* ── LAYOUT PRINCIPAL ────────────────────────────────────────────
-                lg:flex-row: en pantallas grandes van lado a lado
-                flex-col: en pantallas chicas se apilan verticalmente
+                Las tablas necesitan todo el ancho: con los productos al costado,
+                en una notebook "Modificar" y "Eliminar" quedaban escondidos.
+                Por eso van lado a lado solo en pantallas anchas (desde 1700px,
+                donde entran las dos cosas); en las demás, los productos abajo.
             ──────────────────────────────────────────────────────────────────── */}
-            <div className="flex flex-col lg:flex-row gap-6">
+            <div className="flex flex-col min-[1700px]:flex-row gap-6">
 
                 {/* ── COLUMNA IZQUIERDA: GASTOS + INGRESOS ──────────────────── */}
                 <div className="flex flex-col gap-6 flex-1 min-w-0">
@@ -201,7 +230,7 @@ const AdministrarEventoPage = () => {
                         <ContenedorDatos>
                             <Header
                                 titulo="Gastos"
-                                action={
+                                action={admiteMovimientos &&
                                     <SiPuede permiso={["gastos.crear", "rubros.ver", "proveedores.ver"]}>
                                         <Btn size="sm" variant="outline" onClick={() => setModalActivo("nuevoGasto")}>
                                             + Gasto
@@ -241,7 +270,7 @@ const AdministrarEventoPage = () => {
                         <ContenedorDatos>
                             <Header
                                 titulo="Ingresos"
-                                action={
+                                action={admiteMovimientos &&
                                     <SiPuede permiso={["ingresos.crear", "rubros.ver", "fuentes.ver"]}>
                                         <Btn size="sm" variant="outline" onClick={() => setModalActivo("nuevoIngreso")}>
                                             + Ingreso
@@ -278,13 +307,15 @@ const AdministrarEventoPage = () => {
 
                 </div>
 
-                {/* ── COLUMNA DERECHA: PRODUCTOS ────────────────────────────── */}
-                <div className="w-full lg:w-80">
-                    <SiPuede permiso="productos.ver">
+                {/* ── PRODUCTOS: a la derecha o abajo ───────────────────────────
+                    Sin permiso no queda ni la columna: las tablas usan ese lugar
+                */}
+                <SiPuede permiso="productos.ver">
+                    <div className="w-full min-[1700px]:w-80">
                         <ContenedorDatos>
                             <Header
                                 titulo="Lista de Productos"
-                                action={
+                                action={puedeModificarLista &&
                                     <SiPuede permiso="productos.asignar">
                                         <Btn
                                             variant="outline"
@@ -297,11 +328,19 @@ const AdministrarEventoPage = () => {
                                 }
                             />
                             <div className="p-4">
+                                {/* A quien arma listas se le explica por qué ya no está el botón */}
+                                {evento?.estado === "Finalizado" && (
+                                    <SiPuede permiso="productos.asignar">
+                                        <p className="mb-3 px-1 text-sm text-gray-500">
+                                            Evento finalizado: la lista ya no se puede modificar.
+                                        </p>
+                                    </SiPuede>
+                                )}
                                 <ListarProductosEvento items={productosEvento} />
                             </div>
                         </ContenedorDatos>
-                    </SiPuede>
-                </div>
+                    </div>
+                </SiPuede>
 
             </div>
         </main>

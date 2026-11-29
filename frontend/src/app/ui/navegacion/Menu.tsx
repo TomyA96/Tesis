@@ -11,9 +11,10 @@ type MenuProps = {
     // Estás dentro de esta sección (lo decide la URL): se pinta y se abre su submenú
     activa: boolean;
     href: string;
+    onElegir?: () => void;
 };
 
-const Menu = ({ area, icono, opciones = [], activa, href }: MenuProps) => {
+const Menu = ({ area, icono, opciones = [], activa, href, onElegir }: MenuProps) => {
     const conSubmenu = opciones.length > 0;
 
     return (
@@ -24,6 +25,8 @@ const Menu = ({ area, icono, opciones = [], activa, href }: MenuProps) => {
                 submenú: se cierra solo cuando la URL sale de la sección. */}
             <NavLink
                 to={href}
+                // Al abrir una sección con submenú el menú sigue abierto, para elegir una de sus opciones
+                onClick={conSubmenu && !activa ? undefined : onElegir}
                 className={cn(
                     "mx-0 flex w-full cursor-pointer items-center gap-3 rounded-md px-4 py-2.5",
                     "text-sm font-semibold transition-colors duration-150",
@@ -64,7 +67,7 @@ const Menu = ({ area, icono, opciones = [], activa, href }: MenuProps) => {
                         {/* Línea vertical izquierda — conecta visualmente las opciones con su sección */}
                         <ul className="ml-4 border-l border-white/10 py-1">
                             {opciones.map((opcion) => (
-                                <Opcion key={opcion.href} label={opcion.label} href={opcion.href} />
+                                <Opcion key={opcion.href} label={opcion.label} href={opcion.href} onElegir={onElegir} />
                             ))}
                         </ul>
                     </div>

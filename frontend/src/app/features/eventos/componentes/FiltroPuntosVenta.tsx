@@ -3,6 +3,7 @@ import Select from "../../../ui/componentes/Select";
 import Btn from "../../../ui/componentes/Btn";
 import ContenedorFiltros from "../../../ui/componentes/ContenedorFiltros";
 import { opcionesEstadoPuntoVenta, type PuntoVenta, type EstadoPuntoVenta } from "../../../services/puntosVentaService";
+import { contiene } from "../../../utils/texto";
 
 export type FiltrosPuntosVenta = {
     texto: string;
@@ -12,10 +13,8 @@ export type FiltrosPuntosVenta = {
 export const filtrosPuntosVentaVacios: FiltrosPuntosVenta = { texto: "", estado: "" };
 
 export const aplicarFiltrosPuntosVenta = (puntos: PuntoVenta[], filtros: FiltrosPuntosVenta) => {
-    const texto = filtros.texto.trim().toLowerCase();
-
     return puntos.filter((punto) => {
-        const coincideTexto = punto.nombre.toLowerCase().includes(texto);
+        const coincideTexto = contiene(punto.nombre, filtros.texto);
         const coincideEstado = filtros.estado === "" || punto.estado === filtros.estado;
         return coincideTexto && coincideEstado;
     });

@@ -43,7 +43,12 @@ export class AccesosService {
     constructor(private prisma: PrismaService) {}
 
     // Los últimos ingresos de una jornada, para mostrar en la pantalla de accesos
-    findByJornada(idJornada: number) {
+    async findByJornada(idJornada: number) {
+        // Sin esta comprobación una jornada inexistente se vería como una sin ingresos
+        const jornada = await this.prisma.jornada.findUnique({ where: { id: idJornada }, select: { id: true } });
+        if (!jornada) {
+            throw new NotFoundException('La jornada no existe');
+        }
         return this.prisma.acceso.findMany({
             where: { ticket: { entrada: { idJornada } } },
             include: {

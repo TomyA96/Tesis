@@ -23,10 +23,11 @@ const Modal = ({isOpen, closeModal, title, children, maxWidth}: ModalProps) => {
             className="absolute inset-0 bg-black/50"
             onClick={closeModal}
             />
-            <div className={cn("relative bg-white rounded-lg p-6 z-10 mx-4 dark:border dark:border-gray-300", maxWidth && "w-full")} style={{ maxWidth }}>
-                <div className="flex justify-between mb-4">
+            {/* Nunca más grande que la pantalla: si el contenido no entra, se desliza adentro */}
+            <div className={cn("relative bg-white rounded-lg p-4 sm:p-6 z-10 mx-4 max-h-[calc(100dvh-2rem)] max-w-[calc(100vw-2rem)] overflow-y-auto dark:border dark:border-gray-300", maxWidth && "w-full")} style={{ maxWidth }}>
+                <div className="flex items-start justify-between gap-3 mb-4">
                     {/* Header */}
-                    {title && <h2 className="text-2xl font-bold">{title}</h2>}
+                    {title && <h2 className="text-xl font-bold sm:text-2xl">{title}</h2>}
                     
                     <Btn 
                     variant="danger"

@@ -49,7 +49,7 @@ const CrearProductoForm = ({ onCancel, onCreated }: CrearProductoFormProps) => {
     };
 
     return (
-        <Formulario className="min-w-sm" onSubmit={onSubmit}>
+        <Formulario className="min-w-[min(24rem,calc(100vw-4rem))]" onSubmit={onSubmit}>
             <Input
                 label="Nombre del producto"
                 name="nombre"

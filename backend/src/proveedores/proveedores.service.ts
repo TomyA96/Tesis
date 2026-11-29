@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 import { CreateProveedorDto } from './dtos/create.proveedor.dto';
 import { UpdateProveedorDto } from './dtos/update.proveedor.dto';
 import { mismoNombre } from '../utils/texto';
-import { bloquear } from '../utils/bloqueo';
+import { bloquear, bloquearFinanzas } from '../utils/bloqueo';
 import { cambioDeLista, describirCambios, detalleEdicion, registrarAuditoria, simple } from '../auditorias/registrar';
 
 // Los datos de un proveedor (o de una fuente) que se muestran en la auditoría al editarlo
@@ -35,8 +35,8 @@ export class ProveedoresService {
         }));
     }
 
-    async findOne(id: number) {
-        const proveedor = await this.prisma.proveedor.findUnique({
+    async findOne(id: number, db: Prisma.TransactionClient = this.prisma) {
+        const proveedor = await db.proveedor.findUnique({
             where: { id },
             include: { rubros: { include: { rubro: true } } },
         });
@@ -60,8 +60,8 @@ export class ProveedoresService {
     }
 
     // A un proveedor se le paga: no puede estar en un rubro que solo es de ingreso.
-    private async validarTiposRubros(idsRubros: number[]) {
-        const rubrosInvalidos = await this.prisma.rubro.findMany({
+    private async validarTiposRubros(db: Prisma.TransactionClient, idsRubros: number[]) {
+        const rubrosInvalidos = await db.rubro.findMany({
             where: { id: { in: idsRubros }, tipo: 'Ingreso' },
             select: { nombre: true },
         });
@@ -78,9 +78,9 @@ export class ProveedoresService {
         registrados: esos gastos quedarían en un rubro donde "no trabaja".
         Agregar rubros nuevos no tiene restricción.
     */
-    private async validarRubrosQuitados(idProveedor: number, quitados: { id: number; nombre: string }[]) {
+    private async validarRubrosQuitados(db: Prisma.TransactionClient, idProveedor: number, quitados: { id: number; nombre: string }[]) {
         if (quitados.length === 0) return;
-        const conGastos = await this.prisma.movimientoFinanciero.groupBy({
+        const conGastos = await db.movimientoFinanciero.groupBy({
             by: ['idRubro'],
             where: { idProveedor, idRubro: { in: quitados.map((r) => r.id) } },
         });
@@ -108,8 +108,6 @@ export class ProveedoresService {
     async create(data: CreateProveedorDto) {
         const { idsRubros, estado, ...datosProveedor } = data;
 
-        await this.validarTiposRubros(idsRubros);
-
         /*
             Transacción: el proveedor y sus rubros se guardan como un todo o nada.
             Si falla el createMany de rubros, el proveedor tampoco queda creado.
@@ -118,6 +116,9 @@ export class ProveedoresService {
         */
         try {
             return await this.prisma.$transaction(async (tx) => {
+                // Primero el de finanzas: los rubros no pueden cambiar mientras se revisan y se asocian
+                await bloquearFinanzas(tx);
+                await this.validarTiposRubros(tx, idsRubros);
                 await bloquear(tx, 'proveedores');
                 await this.validarNombreDisponible(data.nombre, undefined, tx);
                 const proveedor = await tx.proveedor.create({
@@ -145,18 +146,18 @@ export class ProveedoresService {
     async update(id: number, data: UpdateProveedorDto) {
         const { idsRubros, ...datosProveedor } = data;
 
-        const proveedor = await this.findOne(id);
-        if (!proveedor) {
-            throw new NotFoundException('No existe el proveedor que intentás editar');
-        }
-
-        if (idsRubros) {
-            await this.validarTiposRubros(idsRubros);
-            await this.validarRubrosQuitados(id, proveedor.rubros.filter((r) => !idsRubros.includes(r.id)));
-        }
-
         try {
             return await this.prisma.$transaction(async (tx) => {
+                // Revisar y guardar van juntos: nadie registra un movimiento ni cambia un rubro en el medio
+                await bloquearFinanzas(tx);
+                const proveedor = await this.findOne(id, tx);
+                if (!proveedor) {
+                    throw new NotFoundException('No existe el proveedor que intentás editar');
+                }
+                if (idsRubros) {
+                    await this.validarTiposRubros(tx, idsRubros);
+                    await this.validarRubrosQuitados(tx, id, proveedor.rubros.filter((r) => !idsRubros.includes(r.id)));
+                }
                 if (data.nombre) {
                     await bloquear(tx, 'proveedores');
                     await this.validarNombreDisponible(data.nombre, id, tx);
@@ -191,21 +192,22 @@ export class ProveedoresService {
     }
 
     async remove(id: number) {
-        const proveedor = await this.findOne(id);
-        if (!proveedor) {
-            throw new NotFoundException('No existe el proveedor que intentás eliminar');
-        }
-
-        // Si ya se le cargó plata no se borra: sería borrar historia contable.
-        const movimientos = await this.prisma.movimientoFinanciero.count({ where: { idProveedor: id } });
-        if (movimientos !== 0) {
-            throw new ConflictException(
-                'No se puede eliminar: el proveedor tiene movimientos financieros registrados. Bloquealo en vez de eliminarlo',
-            );
-        }
-
-        // Primero las filas de la tabla intermedia, si no la FK no deja borrar el proveedor.
         return this.prisma.$transaction(async (tx) => {
+            // Si dos lo borran a la vez, el segundo espera y ya no lo encuentra
+            await bloquearFinanzas(tx);
+            const proveedor = await this.findOne(id, tx);
+            if (!proveedor) {
+                throw new NotFoundException('No existe el proveedor que intentás eliminar');
+            }
+
+            // Si ya se le cargó plata no se borra: sería borrar historia contable.
+            if ((await tx.movimientoFinanciero.count({ where: { idProveedor: id } })) !== 0) {
+                throw new ConflictException(
+                    'No se puede eliminar: el proveedor tiene movimientos financieros registrados. Bloquealo en vez de eliminarlo',
+                );
+            }
+
+            // Primero las filas de la tabla intermedia, si no la FK no deja borrar.
             await tx.proveedorRubro.deleteMany({ where: { idProveedor: id } });
             const eliminado = await tx.proveedor.delete({ where: { id } });
             await registrarAuditoria(tx, {

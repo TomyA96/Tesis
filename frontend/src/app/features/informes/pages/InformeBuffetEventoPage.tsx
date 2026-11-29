@@ -9,7 +9,7 @@ import BarrasRanking from "../componentes/BarrasRanking";
 import ColumnasApiladas from "../componentes/ColumnasApiladas";
 import SelectorJornada from "../componentes/SelectorJornada";
 import { combinarBuffet, jornadasElegidas, useInformeEvento } from "../informeEvento";
-import { formatPesosEnteros } from "../../../utils/formatoPrecio";
+import { formatPesos } from "../../../utils/formatoPrecio";
 
 const COLOR_COMIDA = "var(--grafico-ambar)";
 const COLOR_BEBIDA = "var(--grafico-azul)";
@@ -35,7 +35,7 @@ const InformeBuffetEventoPage = () => {
     const columnas: Column<FilaProducto>[] = [
         { key: "nombre", label: "Producto" },
         { key: "cantidad", label: "Unidades" },
-        { key: "total", label: "Total", render: (_, row) => formatPesosEnteros(row.total) },
+        { key: "total", label: "Total", render: (_, row) => formatPesos(row.total) },
         { key: "id", label: "% del buffet", render: (_, row) => formatoPorcentaje(b.total === 0 ? 0 : (row.total / b.total) * 100) },
     ];
     const ranking = (productos: FilaProducto[]) =>
@@ -46,11 +46,11 @@ const InformeBuffetEventoPage = () => {
             <SelectorJornada />
 
             <section className="grid gap-4 md:grid-cols-3">
-                <KpiBox titulo="Ingresos del buffet" valor={formatPesosEnteros(b.total)} />
+                <KpiBox titulo="Ingresos del buffet" valor={formatPesos(b.total)} />
                 <KpiBox titulo="Ventas" valor={b.ventas.toLocaleString("es-AR")} descripcion="Cantidad de cobros en el buffet" />
                 <KpiBox
                     titulo="Ticket promedio"
-                    valor={b.ventas === 0 ? "—" : formatPesosEnteros(b.total / b.ventas)}
+                    valor={b.ventas === 0 ? "—" : formatPesos(Math.round(b.total / b.ventas))}
                     descripcion="Lo que gastó en promedio cada compra"
                 />
             </section>
@@ -61,10 +61,10 @@ const InformeBuffetEventoPage = () => {
                 <>
                     <section className="grid gap-6 xl:grid-cols-2">
                         <ChartCard titulo="Top comidas">
-                            <BarrasRanking formato={formatPesosEnteros} color={COLOR_COMIDA} vacio="No se vendieron comidas" data={ranking(b.comidas)} />
+                            <BarrasRanking formato={formatPesos} color={COLOR_COMIDA} vacio="No se vendieron comidas" data={ranking(b.comidas)} />
                         </ChartCard>
                         <ChartCard titulo="Top bebidas">
-                            <BarrasRanking formato={formatPesosEnteros} color={COLOR_BEBIDA} vacio="No se vendieron bebidas" data={ranking(b.bebidas)} />
+                            <BarrasRanking formato={formatPesos} color={COLOR_BEBIDA} vacio="No se vendieron bebidas" data={ranking(b.bebidas)} />
                         </ChartCard>
                     </section>
 
@@ -72,7 +72,7 @@ const InformeBuffetEventoPage = () => {
                         <ChartCard titulo="Comidas vs bebidas" centrado>
                             <GraficoTorta
                                 maximo="15rem"
-                                formato={formatPesosEnteros}
+                                formato={formatPesos}
                                 partes={[
                                     { clave: "comidas", nombre: "Comidas", valor: totalComidas, color: COLOR_COMIDA },
                                     { clave: "bebidas", nombre: "Bebidas", valor: totalBebidas, color: COLOR_BEBIDA },
@@ -81,7 +81,7 @@ const InformeBuffetEventoPage = () => {
                         </ChartCard>
                         <ChartCard titulo="Ventas por franja horaria">
                             <ColumnasApiladas
-                                formato={formatPesosEnteros}
+                                formato={formatPesos}
                                 series={[
                                     { nombre: "Comidas", color: COLOR_COMIDA },
                                     { nombre: "Bebidas", color: COLOR_BEBIDA },

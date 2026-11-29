@@ -71,11 +71,14 @@ const InformeEventoLayout = () => {
                 ? fechaCortaConDia(evento.fechaInicio)
                 : `del ${fechaCortaConDia(evento.fechaInicio)} al ${fechaCortaConDia(evento.fechaFin)}`
             : null;
+    // Con todas canceladas no hay capacidad que mostrar (daría 0): se dice qué pasó
+    const todasCanceladas = jornadas.every((j) => j.estado === "Cancelado");
+    const cuantas = `${jornadas.length} ${jornadas.length === 1 ? "jornada" : "jornadas"}`;
     const datos = [
         fechas,
         evento.direcciones.join(" / "),
-        `${jornadas.length} ${jornadas.length === 1 ? "jornada" : "jornadas"}`,
-        `capacidad ${evento.capacidad.toLocaleString("es-AR")}`,
+        todasCanceladas ? `${cuantas} ${jornadas.length === 1 ? "cancelada" : "canceladas"}` : cuantas,
+        todasCanceladas ? null : `capacidad ${evento.capacidad.toLocaleString("es-AR")}`,
     ].filter(Boolean);
 
     const contexto: ContextoInformeEvento = { informe, idJornada, setIdJornada };

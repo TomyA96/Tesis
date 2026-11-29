@@ -1,5 +1,6 @@
 import { formatPrecio } from "../../../utils/formatoPrecio";
 import type { Producto } from "../../../services/productosService";
+import Etiqueta from "../../../ui/componentes/Etiqueta";
 
 type ListaProductosProps = {
     items: Producto[];
@@ -29,9 +30,14 @@ const ListaCategoria = ({ titulo, items }: ListaCategoriaProps) => {
                         key={item.id}
                         className="flex items-center gap-2 px-3 py-2 rounded-lg hover:bg-gray-50 transition-colors"
                     >
-                        <span className="text-sm text-gray-700 truncate">
-                            {item.nombre}
-                        </span>
+                        {/* La etiqueta va debajo del nombre: al lado le quitaba lugar y lo cortaba */}
+                        <div className="flex min-w-0 flex-col items-start gap-1">
+                            {/* title: si el nombre no entra, se lee entero al pasar el mouse */}
+                            <span className="max-w-full text-sm text-gray-700 truncate" title={item.nombre}>
+                                {item.nombre}
+                            </span>
+                            {item.estado === "Descontinuado" && <Etiqueta color="gris">Descontinuado</Etiqueta>}
+                        </div>
 
                         {/* Línea punteada que une visualmente el nombre con el precio */}
                         <span className="flex-1 min-w-4 border-b border-dashed border-gray-200 mb-1" />
@@ -60,8 +66,18 @@ const ListarProductosEvento = ({ items }: ListaProductosProps) => {
 
     return (
         <div className="flex flex-col gap-4">
-            <ListaCategoria titulo="Comidas" items={items.filter((p) => p.tipo === "Comida")} />
-            <ListaCategoria titulo="Bebidas" items={items.filter((p) => p.tipo === "Bebida")} />
+            {/*
+                Con todo el ancho, comidas y bebidas van en dos columnas; en la columna angosta (desde 1700px), una debajo de la otra
+                (el rango va en una sola regla: con "sm:" aparte, esa pisaba a la de pantallas anchas)
+            */}
+            <div className="grid grid-cols-1 items-start gap-x-10 gap-y-4 min-[640px]:max-[1700px]:grid-cols-2">
+                <ListaCategoria titulo="Comidas" items={items.filter((p) => p.tipo === "Comida")} />
+                <ListaCategoria titulo="Bebidas" items={items.filter((p) => p.tipo === "Bebida")} />
+            </div>
+            {/* Siguen asignados al evento, pero la caja del buffet solo ofrece los disponibles */}
+            {items.some((p) => p.estado === "Descontinuado") && (
+                <p className="px-1 text-xs text-gray-500">Los productos descontinuados no se ofrecen en el buffet.</p>
+            )}
         </div>
     );
 };

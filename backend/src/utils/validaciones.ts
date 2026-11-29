@@ -1,5 +1,5 @@
 import { applyDecorators } from '@nestjs/common';
-import { IsInt, Max, Min, ValidateBy, ValidationOptions } from 'class-validator';
+import { IsInt, IsString, Matches, Max, MaxLength, Min, ValidateBy, ValidationOptions } from 'class-validator';
 
 /*
     Validaciones propias que se repiten en muchos DTOs.
@@ -28,6 +28,34 @@ export function EsId(opciones?: ValidationOptions) {
         IsInt(opciones),
         Min(1, { each, message: fueraDeRango }),
         Max(MAX_ID, { each, message: fueraDeRango }),
+    );
+}
+
+/*
+    Un teléfono: números, espacios, guiones, paréntesis y "+" ("(03442)
+    15-123456", "+54 9 3442 123456"), con al menos 6 números: solo signos
+    ("+++") no es un teléfono. Es el mismo en proveedores, fuentes, puntos de
+    venta y la compra online. Va junto con limpiarTelefono (utils/texto.ts).
+*/
+const CARACTERES_DE_TELEFONO = /^[0-9+()\-\s]*$/;
+const MINIMO_NUMEROS_TELEFONO = 6;
+
+export function EsTelefono() {
+    return applyDecorators(
+        IsString({ message: 'El teléfono tiene que ser texto' }),
+        MaxLength(30, { message: 'El teléfono no puede superar los 30 caracteres' }),
+        Matches(CARACTERES_DE_TELEFONO, { message: 'El teléfono solo puede tener números, espacios, guiones, paréntesis y +' }),
+        ValidateBy({
+            name: 'telefonoConNumeros',
+            validator: {
+                // Lo que no es texto o tiene otros caracteres ya lo rechazan las reglas de arriba, con su mensaje
+                validate: (valor: unknown) =>
+                    typeof valor !== 'string' ||
+                    !CARACTERES_DE_TELEFONO.test(valor) ||
+                    (valor.match(/\d/g)?.length ?? 0) >= MINIMO_NUMEROS_TELEFONO,
+                defaultMessage: () => `El teléfono tiene que tener al menos ${MINIMO_NUMEROS_TELEFONO} números`,
+            },
+        }),
     );
 }
 

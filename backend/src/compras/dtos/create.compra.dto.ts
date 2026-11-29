@@ -1,23 +1,24 @@
 import { Transform, Type } from "class-transformer";
 import {
     ArrayNotEmpty, IsArray, IsEmail, IsInt, IsNotEmpty, IsOptional,
-    IsString, Matches, Max, MaxLength, Min, ValidateNested,
+    IsString, Matches, Max, MaxLength, Min, IsObject, ValidateNested,
 } from "class-validator";
-import { EsId } from '../../utils/validaciones';
+import { EsId, EsTelefono } from '../../utils/validaciones';
+import { MAX_POR_JORNADA, TOPE_POR_JORNADA } from '../utils/limites';
 // Quita espacios de los extremos y repetidos; si no es texto lo deja igual para que
 // la regla de tipo (IsString, IsEmail...) sea la que lo rechace.
-import { limpiarTexto } from '../../utils/texto';
+import { limpiarTexto, limpiarTelefono } from '../../utils/texto';
 
 // Una entrada de la compra: qué tipo de entrada y cuántas. El precio NO viene
 // acá: lo calcula el backend a partir de la entrada guardada en la base.
-// (El tope de 10 por entrada repite el de MAX_POR_COMPRA del frontend.)
+// (El tope se controla además sumando los lotes de cada jornada, ver el servicio.)
 class EntradaCompraDto {
     @EsId()
     idEntrada!: number;
 
     @IsInt()
     @Min(1)
-    @Max(10)
+    @Max(MAX_POR_JORNADA, { message: TOPE_POR_JORNADA })
     cantidad!: number;
 }
 
@@ -39,10 +40,8 @@ class CompradorDto {
     email!: string;
 
     @IsOptional()
-    @Transform(limpiarTexto)
-    @IsString()
-    @MaxLength(30, { message: "El teléfono no puede superar los 30 caracteres" })
-    @Matches(/^[0-9+()\-\s]*$/, { message: "El teléfono solo puede tener números, espacios, guiones, paréntesis y +" })
+    @Transform(limpiarTelefono)
+    @EsTelefono()
     telefono?: string;
 }
 
@@ -53,10 +52,12 @@ export class CreateCompraDto {
     @IsArray()
     @ArrayNotEmpty()
     @ValidateNested({ each: true })
+    @IsObject({ each: true, message: 'Cada entrada de la compra tiene que indicar su id y su cantidad' })
     @Type(() => EntradaCompraDto)
     entradas!: EntradaCompraDto[];
 
     @ValidateNested()
+    @IsObject({ message: 'Faltan los datos del comprador' })
     @Type(() => CompradorDto)
     comprador!: CompradorDto;
 }

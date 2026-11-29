@@ -1,4 +1,4 @@
-import { IsInt, IsString, IsNumber, IsBoolean, Min, Max, IsNotEmpty } from "class-validator";
+import { IsInt, IsString, IsNumber, IsBoolean, Min, Max, IsNotEmpty, MaxLength } from "class-validator";
 import { Transform } from "class-transformer";
 import { limpiarTexto } from "../../jornadas/dtos/create.jornada.dto";
 import { EsId, HastaDosDecimales, MAX_MONTO } from '../../utils/validaciones';
@@ -13,6 +13,7 @@ export class CreateEntradaDto {
     @Transform(limpiarTexto)
     @IsString()
     @IsNotEmpty()
+    @MaxLength(100, { message: 'El nombre del lote no puede superar los 100 caracteres' })
     descripcion!: string;
 
 

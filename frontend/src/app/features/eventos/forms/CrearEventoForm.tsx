@@ -132,7 +132,7 @@ const CrearEventoForm = ({ onCreated }: CrearEventoFormProps) => {
                 columna de jornadas scrollea por su cuenta, así la página no
                 se estira cuando hay muchas.
             */}
-            <div className="grid gap-8 lg:grid-cols-[360px_1fr]">
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[360px_1fr]">
                 <div className="flex flex-col gap-6">
                     <CamposEvento datos={datos} onChange={handleChange} />
                     <SelectorImagen archivo={archivo} onChange={handleArchivoChange} />

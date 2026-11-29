@@ -1,6 +1,7 @@
 import { RUTAS } from "../../constantes/Rutas";
 import { useAuth } from "../../context/AuthContext";
 import { ACCIONES_OPERACION } from "../../features/operaciones/operaciones.config";
+import { PERMISOS_DEL_INICIO } from "../../features/administracion/administracion.config";
 
 export type SeccionDelMenu = {
     // A dónde lleva la sección. undefined: no puede ver nada de ella y no se muestra
@@ -40,10 +41,10 @@ export const useSecciones = () => {
             { label: "Crear Evento", href: RUTAS.eventos.crear, permitida: puede("eventos.ver") && puede("eventos.crear") },
             { label: "Puntos de venta", href: RUTAS.eventos.puntosVenta, permitida: puede("puntosVenta.ver") },
         ]),
-        // La pantalla principal son los gastos e ingresos de cada evento
+        // La pantalla principal son los eventos, para registrar o administrar (ver administracion.config)
         administracion: armar(
             RUTAS.administracion.inicio,
-            puede("eventos.ver") && (puede("gastos.ver") || puede("ingresos.ver")),
+            puede("eventos.ver") && PERMISOS_DEL_INICIO.some(puede),
             [
                 { label: "Productos", href: RUTAS.administracion.productos, permitida: puede("productos.ver") },
                 { label: "Proveedores", href: RUTAS.administracion.proveedores, permitida: puede("proveedores.ver") },

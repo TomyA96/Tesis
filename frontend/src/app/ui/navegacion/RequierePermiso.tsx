@@ -30,7 +30,7 @@ const RequierePermiso = ({ permiso, alguno, children }: RequierePermisoProps) =>
 
     if (!permitido) {
         return (
-            <ContenedorDatos className="mx-6 flex flex-col items-center gap-4 p-10 text-center">
+            <ContenedorDatos className="mx-6 w-auto flex flex-col items-center gap-4 p-10 text-center">
                 <h2 className="text-lg font-semibold text-gray-800">No tenés permiso para acceder a esta pantalla</h2>
                 <p className="text-sm text-gray-500">Si lo necesitás para trabajar, pedíselo al administrador.</p>
                 <LinkBtn variant="outline" to={RUTAS.admin.inicio}>

@@ -55,10 +55,10 @@ const ReprogramarForm = ({ jornada, onReprogramado, onCancel }: ReprogramarFormP
     };
 
     return (
-        <Formulario onSubmit={onSubmit} className="p-6 min-w-[480px]">
+        <Formulario onSubmit={onSubmit} className="p-6 min-w-[min(480px,calc(100vw-4rem))]">
             <div className="flex flex-col gap-2">
                 <span className="text-sm font-semibold text-gray-700">Nueva fecha de la jornada</span>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid gap-3 sm:grid-cols-3">
                     <Input
                         label="Fecha"
                         name="fecha"

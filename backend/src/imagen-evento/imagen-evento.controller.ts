@@ -1,30 +1,11 @@
 import { Body, Controller, Delete, Get, Param, Post, Query, UploadedFile, UseGuards, UseInterceptors, NotFoundException } from '@nestjs/common';
 import { ImagenEventoService } from './imagen-evento.service';
-import { diskStorage } from 'multer';
-import { join, extname } from 'path';
-import { randomUUID } from 'crypto';
+import { memoryStorage } from 'multer';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { Permisos } from '../auth/decorators/permisos.decorator';
 import { ParseIdPipe } from '../utils/parse-id.pipe';
-
-const storageImages = diskStorage({
-    destination: (_req, _file, cb) => {cb(null, join(process.cwd(), 'uploads', 'eventos'))},
-    filename: (_req, file, cb) => {
-        const nombreUnico = randomUUID() + extname(file.originalname)
-        cb(null, nombreUnico)
-    },
-})
-
-const filterImages = (req, file, cb) => {
-    const permitidas = ['image/jpeg', 'image/png', 'image/webp']
-    if (permitidas.includes(file.mimetype)){
-        cb(null, true)
-    }else{
-        cb(null, false)
-    }
-}
 
 const limitImages = {
     fileSize: 5 * 1024 * 1024
@@ -56,14 +37,13 @@ export class ImagenEventoController {
 
     @Permisos('eventos.editar')
     @UseInterceptors(FileInterceptor('imagen', {
-        storage: storageImages,
-        fileFilter: filterImages,
+        // Se recibe en memoria: no se escribe nada en el disco hasta revisar qué es (ver el servicio)
+        storage: memoryStorage(),
         limits: limitImages,
     }))
     @Post()
-    subirImagen(@Body('idEvento', ParseIdPipe) idEvento: number, @UploadedFile() file: Express.Multer.File) {
-        const url = `/uploads/eventos/${file.filename}`
-        return this.imagenEventoService.subirImagen({idEvento, url})
+    subirImagen(@Body('idEvento', ParseIdPipe) idEvento: number, @UploadedFile() file: Express.Multer.File | undefined) {
+        return this.imagenEventoService.subirImagen(idEvento, file?.buffer)
     }
 
   

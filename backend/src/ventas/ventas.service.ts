@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { Canal, ESTADOS_VENDIDOS, FiltrosOrdenesDto, FiltrosTicketsVendidosDto, POR_PAGINA } from './dtos/filtros-ventas.dto';
+import { compradorDeLaCompra } from '../compras/utils/comprador';
 
 /*
     Las ventas de un evento, para consultarlas desde el panel. Solo lee:
@@ -35,13 +36,14 @@ const canalDe = (ticket: { idOrden: number | null; idVentaPuerta: number | null 
 const comoNumero = (texto: string) => (/^\d{1,9}$/.test(texto) ? Number(texto) : undefined);
 
 // El comprador online se busca por nombre, DNI o email (sin importar mayúsculas)
+// Por nombre o DNI. El email se busca en la compra (ver porEmail), que es el que se muestra
 const buscarCliente = (texto: string): Prisma.ClienteWhereInput => ({
     OR: [
         { nombre: { contains: texto, mode: 'insensitive' } },
         { dni: { contains: texto } },
-        { email: { contains: texto, mode: 'insensitive' } },
     ],
 });
+const porEmail = (texto: string): Prisma.OrdenCompraWhereInput => ({ emailComprador: { contains: texto, mode: 'insensitive' } });
 
 const paginado = (pagina = 1) => ({ skip: (pagina - 1) * POR_PAGINA, take: POR_PAGINA });
 
@@ -91,6 +93,7 @@ export class VentasService {
                     { codigoQR: buscar },
                     ...(numero !== undefined ? [{ idOrden: numero }] : []),
                     { orden: { cliente: buscarCliente(buscar) } },
+                    { orden: porEmail(buscar) },
                 ],
             });
         }
@@ -120,7 +123,7 @@ export class VentasService {
                     idOrden: true,
                     idVentaPuerta: true,
                     entrada: { select: { id: true, descripcion: true, jornada: { select: { id: true, nombre: true, fechaHoraInicio: true } } } },
-                    orden: { select: { cliente: { select: { nombre: true, dni: true, email: true } } } },
+                    orden: { select: { emailComprador: true, cliente: { select: { nombre: true, dni: true, email: true } } } },
                     puntoVenta: { select: { nombre: true } },
                     vendedor: { select: { nombre: true } },
                     rendicion: { select: { fechaHora: true } },
@@ -149,7 +152,7 @@ export class VentasService {
                     lote: { id: t.entrada.id, descripcion: t.entrada.descripcion },
                     jornada: t.entrada.jornada,
                     idOrden: t.idOrden,
-                    comprador: t.orden?.cliente ?? null,
+                    comprador: compradorDeLaCompra(t.orden),
                     puntoVenta: t.puntoVenta?.nombre ?? null,
                     vendedor: t.vendedor?.nombre ?? null,
                     // Un ticket de un local que se usó en la puerta antes de que el local lo rindiera
@@ -166,22 +169,25 @@ export class VentasService {
     }
 
     async ordenesOnline(filtros: FiltrosOrdenesDto) {
-        const { idEvento, estado, mail, buscar, pagina } = filtros;
+        const { idEvento, estado, mail, buscar, pagina, pago } = filtros;
 
+        // Una orden puede tener entradas de varias jornadas: alcanza con que alguna sea del evento
+        const delEvento: Prisma.OrdenCompraWhereInput = { canal: 'Online', detalles: { some: { entrada: { jornada: { idEvento } } } } };
+        const SIN_DEVOLVER: Prisma.OrdenCompraWhereInput = { pagoADevolverEn: { not: null }, pagoDevueltoEn: null };
         const where: Prisma.OrdenCompraWhereInput = {
-            canal: 'Online',
-            // Una orden puede tener entradas de varias jornadas: alcanza con que alguna sea del evento
-            detalles: { some: { entrada: { jornada: { idEvento } } } },
+            ...delEvento,
+            ...(pago === 'aDevolver' && SIN_DEVOLVER),
+            ...(pago === 'devuelto' && { pagoDevueltoEn: { not: null } }),
             ...(estado && { estado }),
             ...(mail === 'si' && { emailEnviadoEn: { not: null } }),
             ...(mail === 'no' && { emailEnviadoEn: null }),
         };
         if (buscar) {
             const numero = comoNumero(buscar);
-            where.OR = [...(numero !== undefined ? [{ id: numero }] : []), { cliente: buscarCliente(buscar) }];
+            where.OR = [...(numero !== undefined ? [{ id: numero }] : []), { cliente: buscarCliente(buscar) }, porEmail(buscar)];
         }
 
-        const [ordenes, total] = await Promise.all([
+        const [ordenes, total, pagosADevolver] = await Promise.all([
             this.prisma.ordenCompra.findMany({
                 where,
                 orderBy: { id: 'desc' },
@@ -192,6 +198,11 @@ export class VentasService {
                     estado: true,
                     total: true,
                     emailEnviadoEn: true,
+                    emailComprador: true,
+                    pagoADevolverEn: true,
+                    pagoADevolverMotivo: true,
+                    pagoDevueltoEn: true,
+                    pagoDevueltoMedio: true,
                     cliente: { select: { nombre: true, dni: true, email: true, telefono: true } },
                     detalles: {
                         select: {
@@ -203,14 +214,18 @@ export class VentasService {
                 },
             }),
             this.prisma.ordenCompra.count({ where }),
+            // De todo el evento, sin importar los filtros: es lo que avisa la pantalla
+            this.prisma.ordenCompra.count({ where: { ...delEvento, ...SIN_DEVOLVER } }),
         ]);
 
         return {
-            items: ordenes.map((o) => ({
+            items: ordenes.map(({ emailComprador, cliente, ...o }) => ({
                 ...o,
+                cliente: compradorDeLaCompra({ emailComprador, cliente }),
                 cantidad: o.detalles.reduce((suma, d) => suma + d.cantidad, 0),
             })),
             total,
+            pagosADevolver,
             pagina: pagina ?? 1,
             porPagina: POR_PAGINA,
         };

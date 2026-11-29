@@ -84,11 +84,12 @@ const EntradaForm = ({idJornada, entrada, onSaved, onCancel}:EntradaFormProps) =
 
     return (
         // noValidate: las validaciones son las de onSubmit, así no aparecen también los globos del navegador
-        <Formulario autoComplete="off" noValidate className="border border-gray-200 rounded-lg p-4 min-w-[400px]" onSubmit={onSubmit}>
+        <Formulario autoComplete="off" noValidate className="border border-gray-200 rounded-lg p-4 min-w-[min(400px,calc(100vw-4rem))]" onSubmit={onSubmit}>
 
                 <Input label="Descripcion" name="descripcion"
                     placeholder="Ej: Entrada General, VIP, etc."
                     type="text"
+                    maxLength={100}
                     value={datos.descripcion}
                     onChange={(e) => cambiar({ descripcion: e.target.value })}
                 />
@@ -145,8 +146,8 @@ const EntradaForm = ({idJornada, entrada, onSaved, onCancel}:EntradaFormProps) =
                 </div>
                 {error && <p role="alert" className="text-red-500 text-sm mt-2">{error}</p>}
                 <div className="grid grid-cols-2 gap-4 mt-4 ">
-                    <Btn type="submit" className="min-w-[150px]">Guardar</Btn>
-                    <Btn variant="ghost" className="min-w-[150px]" type="button" onClick={onCancel}>Cancelar</Btn>
+                    <Btn type="submit" className="sm:min-w-[150px]">Guardar</Btn>
+                    <Btn variant="ghost" className="sm:min-w-[150px]" type="button" onClick={onCancel}>Cancelar</Btn>
                 </div>
             
             

@@ -65,3 +65,14 @@ export function getProductosEvento(idEvento: number) {
 export function asignarProductosEvento(idEvento: number, idsProductos: number[]) {
     return api.put<Producto[]>(`/producto-evento/evento/${idEvento}`, { idsProductos });
 }
+
+export interface ResultadoAgregarProductos {
+    eventosModificados: number;
+    // Los que ya tenían todos los productos elegidos
+    eventosSinCambios: number;
+}
+
+// Suma los productos a las listas de varios eventos activos, sin quitar ninguno
+export function agregarProductosAEventos(idsEventos: number[], idsProductos: number[]) {
+    return api.post<ResultadoAgregarProductos>("/producto-evento/lote", { idsEventos, idsProductos });
+}

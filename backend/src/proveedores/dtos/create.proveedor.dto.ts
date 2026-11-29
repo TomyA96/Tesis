@@ -1,20 +1,8 @@
-import {
-    ArrayNotEmpty,
-    IsArray,
-    IsEmail,
-    IsEnum,
-    IsNotEmpty,
-    IsOptional,
-    IsString,
-    MinLength,
-    MaxLength,
-    ArrayUnique,
-    Matches,
-} from 'class-validator';
+import { ArrayNotEmpty, IsArray, IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, MinLength, MaxLength, ArrayUnique } from 'class-validator';
 import { Transform } from 'class-transformer';
-import { limpiarTexto, normalizarEmail } from '../../utils/texto';
+import { limpiarTexto, normalizarEmail, limpiarTelefono } from '../../utils/texto';
 import { EstadoProveedor } from '@prisma/client';
-import { EsId } from '../../utils/validaciones';
+import { EsId, EsTelefono } from '../../utils/validaciones';
 
 export class CreateProveedorDto {
     // Se recortan los espacios antes de validar (y antes de comparar con los que ya existen)
@@ -31,12 +19,9 @@ export class CreateProveedorDto {
     @IsEmail({}, { message: 'El email no tiene un formato válido' })
     email?: string;
 
-    // Mismas reglas que el teléfono de un punto de venta
     @IsOptional()
-    @Transform(limpiarTexto)
-    @IsString({ message: 'El teléfono tiene que ser texto' })
-    @MaxLength(30, { message: 'El teléfono no puede superar los 30 caracteres' })
-    @Matches(/^[0-9+()\-\s]*$/, { message: 'El teléfono solo puede tener números, espacios, guiones, paréntesis y +' })
+    @Transform(limpiarTelefono)
+    @EsTelefono()
     telefono?: string;
 
     /*

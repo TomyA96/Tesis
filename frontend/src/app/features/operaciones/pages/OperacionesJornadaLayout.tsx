@@ -37,7 +37,7 @@ const ContenidoJornada = ({ idJornada }: ContenidoJornadaProps) => {
     }, [idJornada]);
 
     const volver = (
-        <div className="px-6">
+        <div className="px-3 sm:px-6">
             <LinkVolver to={RUTAS.operaciones.inicio} label="Operaciones" />
         </div>
     );
@@ -46,12 +46,12 @@ const ContenidoJornada = ({ idJornada }: ContenidoJornadaProps) => {
         return (
             <div className="flex flex-col gap-4">
                 {volver}
-                <p className="px-6 text-sm text-red-600">{error}</p>
+                <p className="px-3 sm:px-6 text-sm text-red-600">{error}</p>
             </div>
         );
     }
     if (!jornada) {
-        return <p className="px-6 text-sm text-gray-500">Cargando jornada…</p>;
+        return <p className="px-3 sm:px-6 text-sm text-gray-500">Cargando jornada…</p>;
     }
 
     const habilitada = estaOperable(jornada);
@@ -59,7 +59,7 @@ const ContenidoJornada = ({ idJornada }: ContenidoJornadaProps) => {
     return (
         <div className="flex flex-col gap-6 pb-8">
             {/* Sobre qué jornada se está trabajando: el evento va arriba, junto a la sección */}
-            <div className="px-6">
+            <div className="px-3 sm:px-6">
                 <EncabezadoPagina
                     volver={{ to: RUTAS.operaciones.inicio, label: "Operaciones" }}
                     icono={<Wrench />}
@@ -84,7 +84,7 @@ const ContenidoJornada = ({ idJornada }: ContenidoJornadaProps) => {
                 // Las pantallas de adentro reciben la jornada ya cargada (useOutletContext): no la vuelven a pedir
                 <Outlet context={jornada} />
             ) : (
-                <ContenedorDatos className="mx-6 flex flex-col items-center gap-3 p-10 text-center">
+                <ContenedorDatos className="mx-3 sm:mx-6 w-auto flex flex-col items-center gap-3 p-6 sm:p-10 text-center">
                     <h2 className="text-lg font-semibold text-gray-800">Esta jornada no está habilitada para operar</h2>
                     <p className="max-w-md text-sm text-gray-500">
                         {jornada.estado === "Activo"

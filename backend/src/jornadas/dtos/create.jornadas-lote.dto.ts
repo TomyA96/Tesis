@@ -1,4 +1,4 @@
-import { ArrayMinSize, IsArray, ValidateNested } from "class-validator";
+import { ArrayMinSize, IsArray, IsObject, ValidateNested } from "class-validator";
 import { Type } from "class-transformer";
 import { CreateJornadaDto } from "./create.jornada.dto";
 
@@ -8,6 +8,7 @@ export class CreateJornadasLoteDto {
     @ArrayMinSize(1)
     // Cada elemento se valida con las reglas de CreateJornadaDto
     @ValidateNested({ each: true })
+    @IsObject({ each: true, message: 'Cada jornada tiene que venir con sus datos' })
     @Type(() => CreateJornadaDto)
     jornadas!: CreateJornadaDto[];
 }

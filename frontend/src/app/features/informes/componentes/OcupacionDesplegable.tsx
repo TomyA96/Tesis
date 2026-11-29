@@ -17,7 +17,7 @@ type BarraProps = { porcentaje: number; detalle: string; tenue?: boolean; enCurs
 // La barra va de 0 a 100% (la capacidad), así que se compara contra el lugar que había, no contra el resto de los eventos
 const BarraOcupacion = ({ porcentaje, detalle, tenue = false, enCurso = false }: BarraProps) => (
     <>
-        <div className="h-2.5 rounded-r bg-slate-100">
+        <div className="order-last col-span-3 h-2.5 rounded-r bg-slate-100 @sm:order-none @sm:col-span-1">
             <div
                 // En verde lo que está pasando ahora
                 className={cn("h-full rounded-r", enCurso ? "bg-emerald-500" : tenue ? "bg-blue-300" : "bg-blue-600")}
@@ -56,10 +56,12 @@ const OcupacionDesplegable = ({ eventos, maximo = 5 }: OcupacionDesplegableProps
             return nuevos;
         });
 
-    const columnas = "grid grid-cols-[minmax(0,9rem)_1fr_3.5rem_5.5rem] items-center gap-3";
+    // En una tarjeta angosta la barra baja a una segunda línea (ver BarrasRanking)
+    const columnas =
+        "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1 @sm:grid-cols-[minmax(0,9rem)_1fr_3.5rem_5.5rem]";
 
     return (
-        <div className="flex flex-col gap-1">
+        <div className="@container flex flex-col gap-1">
             {visibles.map((evento) => {
                 const { porcentaje, asistentes, capacidad, jornadas, situacion } = evento.ocupacion;
                 const desplegable = jornadas.length > 1;
@@ -100,7 +102,7 @@ const OcupacionDesplegable = ({ eventos, maximo = 5 }: OcupacionDesplegableProps
                             ) : lugares > 0 ? (
                                 <BarraOcupacion enCurso porcentaje={(vivos / lugares) * 100} detalle={`${vivos} / ${lugares}`} />
                             ) : (
-                                <span className="col-span-3 text-xs text-slate-400">{textoSituacionEvento[situacion]}</span>
+                                <span className="col-span-2 text-right text-xs text-slate-400 @sm:col-span-3 @sm:text-left">{textoSituacionEvento[situacion]}</span>
                             )}
                         </button>
 

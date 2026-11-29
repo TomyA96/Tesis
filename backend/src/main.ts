@@ -5,6 +5,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { errorDeValidacion } from './utils/mensajes-validacion';
 import { FiltroErrores } from './utils/filtro-errores';
 import { RechazarNulosPipe } from './utils/rechazar-nulos.pipe';
+import { RechazarDatosRarosPipe } from './utils/rechazar-datos-raros.pipe';
 import { PrismaService } from './prisma/prisma.service';
 import { frontendUrl, proxiesDeConfianza } from './utils/configuracion';
 import { join } from 'path';
@@ -21,7 +22,7 @@ async function bootstrap() {
     origin: frontendUrl(),
   });
 
-  app.useGlobalPipes(new RechazarNulosPipe(), new ValidationPipe({
+  app.useGlobalPipes(new RechazarDatosRarosPipe(), new RechazarNulosPipe(), new ValidationPipe({
     whitelist: true,              // elimina campos no declarados en el DTO
     forbidNonWhitelisted: true,    // rechaza el request si vienen campos extra
     transform: true,
@@ -34,6 +35,8 @@ async function bootstrap() {
 
   app.useStaticAssets(join(process.cwd(), 'uploads'), {
     prefix: '/uploads',
+    // El navegador usa el tipo que declara el servidor (según la extensión) y no intenta adivinar otro por el contenido
+    setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff'),
   });
 
   await app.listen(process.env.PORT ?? 3000);

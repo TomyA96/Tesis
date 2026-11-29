@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Headers, HttpCode, Param, Post, Query, Request, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Param, Post, Put, Query, Request, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { ComprasService } from './compras.service';
 import { CreateCompraDto } from './dtos/create.compra.dto';
 import { ReenviarEntradasDto } from './dtos/reenviar-entradas.dto';
+import { DevolucionPagoDto } from './dtos/devolucion-pago.dto';
 import { MercadoPagoService } from '../mercado-pago/mercado-pago.service';
 import { claveDeOrden } from './utils/clave-orden';
 import { ParseIdPipe } from '../utils/parse-id.pipe';
@@ -10,7 +11,7 @@ import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { Permisos } from '../auth/decorators/permisos.decorator';
 
 // Rutas públicas: las usa el cliente que compra (sin login) y Mercado Pago.
-// La única excepción es el reenvío de entradas, que se hace desde el panel y pide login y permiso.
+// Las excepciones son las del panel (reenviar entradas y registrar la devolución de un pago): piden login y permiso.
 @Controller('compras')
 export class ComprasController {
     constructor(
@@ -27,8 +28,8 @@ export class ComprasController {
 
     // Lo consulta la pantalla a la que el cliente vuelve después de pagar
     @Get(':id/estado')
-    estado(@Param('id', ParseIdPipe) id: number) {
-        return this.comprasService.estadoDeCompra(id);
+    estado(@Param('id', ParseIdPipe) id: number, @Query('clave') clave: string | undefined) {
+        return this.comprasService.estadoDeCompra(id, clave ?? '');
     }
 
     // Las entradas de una compra aprobada, con sus QR. Pide la clave: el número de orden solo no alcanza
@@ -52,6 +53,18 @@ export class ComprasController {
         @Request() request: { user: { sub: number } },
     ) {
         return this.comprasService.reenviarEntradas(id, data.email, request.user.sub);
+    }
+
+    /*
+        PUT /compras/5/devolucion-pago  { "medio": "Transferencia" }
+        Un pago que no dio entradas ya se devolvió. Con el mismo permiso que
+        las devoluciones de entradas. Los guards van en este método solo.
+    */
+    @Put(':id/devolucion-pago')
+    @UseGuards(AuthGuard, PermissionsGuard)
+    @Permisos('reembolsos.aprobar')
+    registrarDevolucionDePago(@Param('id', ParseIdPipe) id: number, @Body() data: DevolucionPagoDto) {
+        return this.comprasService.registrarDevolucionDePago(id, data.medio);
     }
 
     /*

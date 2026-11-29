@@ -4,6 +4,7 @@ import Select from "../../../ui/componentes/Select";
 import Btn from "../../../ui/componentes/Btn";
 import { opcionesEstadoEvento, type EstadoEvento, type Evento } from "../../../services/eventosService";
 import { MESES } from "../../../constantes/MesesAños";
+import { contiene } from "../../../utils/texto";
 
 export type FiltrosEventos = {
     texto: string,
@@ -19,9 +20,8 @@ type FiltroEventosProps = {
 };
 
 export const aplicarFiltrosEventos = (eventos: Evento[], filtros: FiltrosEventos) => {
-    const texto = filtros.texto.trim().toLowerCase();
     return eventos.filter((evento) => {
-        const coincideTexto = evento.nombre.toLowerCase().includes(texto);
+        const coincideTexto = contiene(evento.nombre, filtros.texto);
         const coincideMes = filtros.mes === 0 || new Date(evento.fechaHoraInicio).getMonth() + 1 === filtros.mes;
         const coincideEstado = filtros.estado === "" || evento.estado === filtros.estado;
         return coincideTexto && coincideMes && coincideEstado;

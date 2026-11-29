@@ -23,8 +23,8 @@ export class VentaBuffetController {
     }
 
     @Get('ventas')
-    ventas(@Param('idJornada', ParseIdPipe) idJornada: number) {
-        return this.ventaBuffetService.ventas(idJornada);
+    ventas(@Param('idJornada', ParseIdPipe) idJornada: number, @Request() request: any) {
+        return this.ventaBuffetService.ventas(idJornada, request.user.sub);
     }
 
     @Post('ventas')

@@ -1,11 +1,12 @@
 import ChartCard from "../componentes/ChartCard";
 import KpiBox from "../componentes/KpiBox";
+import AvisosDeDinero from "../componentes/AvisosDeDinero";
 import BarraComposicion from "../componentes/BarraComposicion";
 import BarrasApiladas from "../componentes/BarrasApiladas";
 import BarrasOcupacion from "../componentes/BarrasOcupacion";
 import { estaEnVivo, textoSituacionJornada } from "../../../services/informesService";
 import { nombreDeJornada, useInformeEvento } from "../informeEvento";
-import { formatPesosEnteros } from "../../../utils/formatoPrecio";
+import { formatPesos } from "../../../utils/formatoPrecio";
 
 const formatoPorcentaje = (valor: number) => `${valor.toLocaleString("es-AR", { maximumFractionDigits: 1 })}%`;
 
@@ -33,17 +34,21 @@ const InformeGeneralEventoPage = () => {
     */
     const vendidasRealizadas = realizadas.reduce((suma, j) => suma + j.entradas.vendidas, 0);
     const vendidasUsadas = realizadas.reduce((suma, j) => suma + j.entradas.vendidas - j.entradas.vendidasSinUsar, 0);
-    const porPersona = (monto: number) => (asistentes === 0 ? "—" : formatPesosEnteros(monto / asistentes));
+    const porPersona = (monto: number) => (asistentes === 0 ? "—" : formatPesos(Math.round(monto / asistentes)));
+    // Lo recaudado en las jornadas ya realizadas, las mismas de las que se cuentan los asistentes
+    const entradasRealizadas = realizadas.reduce((suma, j) => suma + j.entradas.recaudado, 0);
+    const buffetRealizadas = realizadas.reduce((suma, j) => suma + j.buffet.total, 0);
     /*
         Gasto promedio: lo que gastó cada persona que vino (entrada + buffet).
         No usa todo lo recaudado: los otros ingresos (un sponsor, por ejemplo)
-        no salen del bolsillo de los asistentes.
+        no salen del bolsillo de los asistentes, y la preventa de una jornada
+        que todavía no se hizo no tiene a quién repartirse.
         Promedio de asistencia: de las entradas vendidas para jornadas que ya
         pasaron, cuántas se usaron.
     */
     const indicadores = [
-        { titulo: "Gasto promedio", valor: porPersona(finanzas.entradas + finanzas.buffet) },
-        { titulo: "Gasto en buffet", valor: porPersona(finanzas.buffet) },
+        { titulo: "Gasto promedio", valor: porPersona(entradasRealizadas + buffetRealizadas) },
+        { titulo: "Gasto en buffet", valor: porPersona(buffetRealizadas) },
         {
             titulo: "Promedio de asistencia",
             valor: vendidasRealizadas === 0 ? "—" : formatoPorcentaje((vendidasUsadas / vendidasRealizadas) * 100),
@@ -55,28 +60,31 @@ const InformeGeneralEventoPage = () => {
             <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                 <KpiBox
                     titulo="Recaudado"
-                    valor={formatPesosEnteros(finanzas.recaudado)}
+                    valor={formatPesos(finanzas.recaudado)}
                     descripcion={
-                        <BarraComposicion
-                            formato={formatPesosEnteros}
-                            partes={[
-                                { nombre: "Entradas", valor: finanzas.entradas, color: "var(--grafico-teal)" },
-                                { nombre: "Buffet", valor: finanzas.buffet, color: "var(--grafico-violeta)" },
-                                { nombre: "Otros ingresos", valor: finanzas.otrosIngresos, color: "var(--grafico-ambar)" },
-                            ]}
-                        />
+                        <>
+                            <BarraComposicion
+                                formato={formatPesos}
+                                partes={[
+                                    { nombre: "Entradas", valor: finanzas.entradas, color: "var(--grafico-teal)" },
+                                    { nombre: "Buffet", valor: finanzas.buffet, color: "var(--grafico-violeta)" },
+                                    { nombre: "Otros ingresos", valor: finanzas.otrosIngresos, color: "var(--grafico-ambar)" },
+                                ]}
+                            />
+                            <AvisosDeDinero {...finanzas} />
+                        </>
                     }
                 />
                 <KpiBox
                     titulo="Gastado"
                     color="warning"
-                    valor={formatPesosEnteros(finanzas.gastado)}
-                    descripcion={`Gastos ${formatPesosEnteros(finanzas.gastos)} · Comisiones ${formatPesosEnteros(finanzas.comisiones)}`}
+                    valor={formatPesos(finanzas.gastado)}
+                    descripcion={`Gastos ${formatPesos(finanzas.gastos)} · Comisiones ${formatPesos(finanzas.comisiones)}`}
                 />
                 <KpiBox
                     titulo="Ganancia"
                     color={finanzas.ganancia < 0 ? "danger" : "success"}
-                    valor={formatPesosEnteros(finanzas.ganancia)}
+                    valor={formatPesos(finanzas.ganancia)}
                     badge={finanzas.margen === null ? undefined : `Margen ${formatoPorcentaje(finanzas.margen)}`}
                 />
                 <KpiBox
@@ -86,7 +94,7 @@ const InformeGeneralEventoPage = () => {
                 />
             </section>
 
-            <ChartCard titulo="Indicadores por persona">
+            <ChartCard titulo="Indicadores por persona" subtitulo="Solo jornadas ya realizadas">
                 <div className="grid gap-3 sm:grid-cols-3">
                     {indicadores.map((i) => (
                         <div key={i.titulo} className="rounded-xl border border-slate-100 bg-slate-50/60 p-4">
@@ -117,7 +125,7 @@ const InformeGeneralEventoPage = () => {
                     </ChartCard>
                     <ChartCard titulo="Recaudación por jornada">
                         <BarrasApiladas
-                            formato={formatPesosEnteros}
+                            formato={formatPesos}
                             series={[
                                 { nombre: "Entradas", color: "var(--grafico-teal)" },
                                 { nombre: "Buffet", color: "var(--grafico-violeta)" },

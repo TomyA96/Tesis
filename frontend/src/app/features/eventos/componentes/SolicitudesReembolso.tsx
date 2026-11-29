@@ -116,7 +116,7 @@ const SolicitudesReembolso = ({ idEvento, solicitudes, onCambio }: SolicitudesRe
     return (
         <div className="flex flex-col gap-4 p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
-                <div role="tablist" aria-label="Estado de las solicitudes" className="flex gap-1 rounded-xl bg-slate-100 p-1">
+                <div role="tablist" aria-label="Estado de las solicitudes" className="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
                     {FILTROS.map(({ filtro: f, titulo }) => (
                         <button
                             key={f}
@@ -204,6 +204,11 @@ const SolicitudesReembolso = ({ idEvento, solicitudes, onCambio }: SolicitudesRe
                                             )}
                                         </td>
                                         <td className="px-3 py-3">
+                                            {s.origen === "Excepcion" && (
+                                                <span className="mb-1 inline-block rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
+                                                    Excepción
+                                                </span>
+                                            )}
                                             <p className="text-slate-700">{s.motivo}</p>
                                             <p className="text-xs text-slate-500">
                                                 {fechaCortaConDia(s.fechaHora)} {horaArgentina(s.fechaHora)} ·{" "}

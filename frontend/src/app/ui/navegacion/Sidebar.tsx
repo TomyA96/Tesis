@@ -39,7 +39,12 @@ const seccionDe = (ruta: string): SidebarSeccion => {
     return null;
 };
 
-const Sidebar = () => {
+type SidebarProps = {
+    // Se eligió una pantalla: en el celular sirve para cerrar el menú (ver MenuLateral)
+    onElegir?: () => void;
+};
+
+const Sidebar = ({ onElegir }: SidebarProps) => {
     // Solo una sección abierta a la vez: la de la página actual. Volver a tocarla lleva a su inicio sin cerrarla.
     const seccionActual = seccionDe(useLocation().pathname);
 
@@ -49,8 +54,8 @@ const Sidebar = () => {
 
     return (
     <aside className="tema-fijo bg-gray-950
-            w-64                        
-            h-screen
+            w-64
+            h-full
             flex flex-col
             border-r border-white/5 ">
         <header>
@@ -73,6 +78,7 @@ const Sidebar = () => {
                     <NavLink
                         end
                         to={RUTAS.admin.inicio}
+                        onClick={onElegir}
                         className={({ isActive }) => cn("w-full flex items-center gap-3 px-4 py-2.5 rounded-md",
                             "text-sm font-semibold transition-colors duration-150 cursor-pointer",
                             isActive ? "bg-white/[0.06] text-white" : "text-gray-400 hover:bg-white/5 hover:text-gray-200")}
@@ -87,6 +93,7 @@ const Sidebar = () => {
                 </li>
                 {/* ── SECCIONES ─────────────────────────────────────────── */}
                     {secciones.seguridad.inicio && <Menu
+                        onElegir={onElegir}
                         area="Seguridad"
                         icono={<Shield className="w-4 h-4" />}
                         activa={seccionActual === "seguridad"}
@@ -94,6 +101,7 @@ const Sidebar = () => {
                         opciones={secciones.seguridad.opciones}
                     />}
                     {secciones.eventos.inicio && <Menu
+                        onElegir={onElegir}
                         area="Eventos"
                         icono={<CalendarDays className="w-4 h-4" />}
                         activa={seccionActual === "eventos"}
@@ -101,6 +109,7 @@ const Sidebar = () => {
                         opciones={secciones.eventos.opciones}
                     />}
                     {secciones.administracion.inicio && <Menu
+                        onElegir={onElegir}
                         area="Administración"
                         icono={<PencilLine className="w-4 h-4" />}
                         activa={seccionActual === "administración"}
@@ -113,6 +122,7 @@ const Sidebar = () => {
                         Cuando sumen otra pantalla, se le pasan opciones y el submenú aparece.
                     */}
                     {secciones.informes.inicio && <Menu
+                        onElegir={onElegir}
                         area="Informes"
                         icono={<BarChart2 className="w-4 h-4" />}
                         activa={seccionActual === "informes"}
@@ -120,6 +130,7 @@ const Sidebar = () => {
                         opciones={secciones.informes.opciones}
                     />}
                     {secciones.operaciones.inicio && <Menu
+                        onElegir={onElegir}
                         area="Operaciones"
                         icono={<Wrench className="w-4 h-4" />}
                         activa={seccionActual === "operaciones"}

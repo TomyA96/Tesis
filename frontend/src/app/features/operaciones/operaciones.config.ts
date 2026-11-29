@@ -19,5 +19,8 @@ export const ACCIONES_OPERACION: AccionOperacion[] = [
     { clave: "buffet", etiqueta: "Buffet", permiso: "buffet.vender", ruta: RUTAS.operaciones.buffet },
 ];
 
+// Unidades de un mismo producto en una venta de buffet. El backend usa el mismo tope (create.venta-buffet.dto.ts)
+export const MAXIMO_POR_PRODUCTO = 99;
+
 // Con al menos uno de estos se entra a Operaciones. "accesos.ver" no tiene botón propio, pero es del módulo
 export const PERMISOS_DE_OPERACIONES = [...ACCIONES_OPERACION.map((accion) => accion.permiso), "accesos.ver"];

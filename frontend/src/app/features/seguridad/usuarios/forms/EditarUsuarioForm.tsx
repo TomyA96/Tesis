@@ -81,7 +81,7 @@ const EditarUsuarioForm = ({usuario, perfiles, onCancel, onUpdated}: EditarUsuar
     };
   
     return (
-        <Formulario className="min-w-sm" onSubmit={onSubmit} >
+        <Formulario className="min-w-[min(24rem,calc(100vw-4rem))]" onSubmit={onSubmit} >
             {/* Aquí irían los campos del formulario */}
             <Input label="Usuario" 
                 name="user" type="text" 

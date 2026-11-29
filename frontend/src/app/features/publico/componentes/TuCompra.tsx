@@ -1,7 +1,7 @@
 import { Minus, Plus } from "lucide-react";
 import Btn from "../../../ui/componentes/Btn";
 import { formatPrecioEntrada } from "../../../utils/formatoPrecio";
-import { agruparPorJornada, totalDeLineas, type LineaCompra } from "../compra";
+import { agruparPorJornada, jornadaCompleta, TOPE_POR_JORNADA, totalDeLineas, type LineaCompra } from "../compra";
 
 type TuCompraProps = {
     lineas: LineaCompra[];
@@ -53,7 +53,9 @@ const TuCompra = ({ lineas, onCambiarCantidad, onComprar }: TuCompraProps) => {
                                         type="button"
                                         onClick={() => onCambiarCantidad(linea.idEntrada, 1)}
                                         aria-label={`Agregar una entrada ${linea.descripcion} de ${grupo.titulo}`}
-                                        className="cursor-pointer rounded-full border border-gray-300 p-1 hover:bg-gray-100"
+                                        disabled={jornadaCompleta(grupo.lineas)}
+                                        title={jornadaCompleta(grupo.lineas) ? TOPE_POR_JORNADA : undefined}
+                                        className="cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 rounded-full border border-gray-300 p-1 hover:bg-gray-100"
                                     >
                                         <Plus className="h-3 w-3" />
                                     </button>
@@ -64,6 +66,7 @@ const TuCompra = ({ lineas, onCambiarCantidad, onComprar }: TuCompraProps) => {
                 ))}
             </div>
 
+            <p className="text-xs text-gray-500">{TOPE_POR_JORNADA}</p>
             <div className="flex items-center justify-between border-t border-gray-200 pt-3">
                 <span className="font-semibold text-gray-700">Total</span>
                 <span className="text-xl font-bold text-noche">{formatPrecioEntrada(total)}</span>

@@ -8,12 +8,13 @@ import EncabezadoPagina from "../../../ui/componentes/EncabezadoPagina";
 import LinkBtn from "../../../ui/componentes/LinkBtn";
 import ChartCard from "../componentes/ChartCard";
 import KpiBox from "../componentes/KpiBox";
+import AvisosDeDinero from "../componentes/AvisosDeDinero";
 import BarraComposicion from "../componentes/BarraComposicion";
 import BarrasResultado from "../componentes/BarrasResultado";
 import OcupacionDesplegable from "../componentes/OcupacionDesplegable";
 import { columnasResumenAnual } from "../informes.columns";
 import { RUTAS } from "../../../constantes/Rutas";
-import { formatPesosEnteros } from "../../../utils/formatoPrecio";
+import { formatPesos } from "../../../utils/formatoPrecio";
 import { getAniosConEventos, getResumenAnual, type ResumenAnual } from "../../../services/informesService";
 import { useActualizarEnVivo } from "../useActualizarEnVivo";
 
@@ -98,12 +99,12 @@ const InformesHomePage = () => {
             <section className="grid gap-4 md:grid-cols-3">
                 <KpiBox
                     titulo="Recaudado"
-                    valor={formatPesosEnteros(totales.recaudado)}
+                    valor={formatPesos(totales.recaudado)}
                     descripcion={
                         <>
                             {/* De dónde vino la plata del año: una sola barra, no un gráfico por evento */}
                             <BarraComposicion
-                                formato={formatPesosEnteros}
+                                formato={formatPesos}
                                 partes={[
                                     { nombre: "Entradas", valor: totales.entradas, color: "var(--grafico-teal)" },
                                     { nombre: "Buffet", valor: totales.buffet, color: "var(--grafico-violeta)" },
@@ -114,22 +115,23 @@ const InformesHomePage = () => {
                             {pendienteRendir.tickets > 0 && (
                                 <p className="mt-3 text-xs text-slate-400">
                                     Pendiente de rendir: {pendienteRendir.tickets} tickets en locales (hasta{" "}
-                                    {formatPesosEnteros(pendienteRendir.monto)})
+                                    {formatPesos(pendienteRendir.monto)})
                                 </p>
                             )}
+                            <AvisosDeDinero {...totales} />
                         </>
                     }
                 />
                 <KpiBox
                     titulo="Gastado"
                     color="warning"
-                    valor={formatPesosEnteros(totales.gastado)}
-                    descripcion={`Gastos ${formatPesosEnteros(totales.gastos)} · Comisiones ${formatPesosEnteros(totales.comisiones)}`}
+                    valor={formatPesos(totales.gastado)}
+                    descripcion={`Gastos ${formatPesos(totales.gastos)} · Comisiones ${formatPesos(totales.comisiones)}`}
                 />
                 <KpiBox
                     titulo="Ganancia"
                     color={totales.ganancia < 0 ? "danger" : "success"}
-                    valor={formatPesosEnteros(totales.ganancia)}
+                    valor={formatPesos(totales.ganancia)}
                     badge={totales.margen === null ? undefined : `Margen ${formatoPorcentaje(totales.margen)}`}
                 />
             </section>
@@ -138,7 +140,7 @@ const InformesHomePage = () => {
             {/* Los dos muestran como mucho 5 filas: con muchos eventos no crecen, el detalle está en la tabla */}
             <section className="grid gap-6 xl:grid-cols-2">
                 <ChartCard titulo="Resultado por evento">
-                    <BarrasResultado formato={formatPesosEnteros} eventos={eventos} />
+                    <BarrasResultado formato={formatPesos} eventos={eventos} />
                 </ChartCard>
 
                 <ChartCard titulo="Ocupación">
@@ -152,6 +154,8 @@ const InformesHomePage = () => {
                 <GenericTable
                     columns={columnasResumenAnual}
                     data={eventos}
+                    compacta
+                    accionesFijas
                     actions={(row) => (
                         <LinkBtn to={RUTAS.informes.general(row.id)} variant="outline" size="sm" className="whitespace-nowrap">
                             Ver informe

@@ -3,6 +3,7 @@ import { MovimientoFinanciero, Prisma, TipoMovimiento } from '@prisma/client';
 import { dia, describirCambios, detalleEdicion, plata, registrarAuditoria } from '../auditorias/registrar';
 import type { CodigoAccion } from '../auditorias/acciones';
 import { PrismaService } from '../prisma/prisma.service';
+import { bloquearFinanzas } from '../utils/bloqueo';
 import { CreateIngresoDto } from './dtos/create.ingreso.dto';
 import { CreateGastoDto } from './dtos/create.gasto.dto';
 import { UpdateIngresoDto } from './dtos/update.ingreso.dto';
@@ -42,6 +43,7 @@ export class MovimientoFinancieroService {
         para que la tabla del frontend los muestre sin pedir nada extra.
     */
     async findGastosPorEvento(idEvento: number) {
+        await this.exigirEvento(idEvento);
         const gastos = await this.prisma.movimientoFinanciero.findMany({
             where: { idEvento, tipoMovimiento: 'Gasto' },
             include: { rubro: true, proveedor: true },
@@ -57,6 +59,7 @@ export class MovimientoFinancieroService {
     }
 
     async findIngresosPorEvento(idEvento: number) {
+        await this.exigirEvento(idEvento);
         const ingresos = await this.prisma.movimientoFinanciero.findMany({
             where: { idEvento, tipoMovimiento: 'Ingreso' },
             include: { rubro: true, fuente: true },
@@ -72,12 +75,14 @@ export class MovimientoFinancieroService {
     }
 
     async createIngreso(data: CreateIngresoDto) {
-        await this.validarEvento(data.idEvento);
-        await this.validarFecha(data.idEvento, data.fecha);
-        await this.validarRubro(data.idRubro, 'Ingreso');
-        await this.validarFuente(data.idFuente, data.idRubro);
-
         return this.prisma.$transaction(async (tx) => {
+            // Revisar y guardar van juntos: el rubro y la fuente no cambian en el medio (ver utils/bloqueo.ts)
+            await bloquearFinanzas(tx);
+            await this.validarEvento(tx, data.idEvento);
+            await this.validarFecha(tx, data.idEvento, data.fecha);
+            await this.validarRubro(tx, data.idRubro, 'Ingreso');
+            await this.validarFuente(tx, data.idFuente, data.idRubro);
+
             const ingreso = await tx.movimientoFinanciero.create({ data: { ...data, tipoMovimiento: 'Ingreso' } });
             await this.auditar(tx, 'ingresos.crear', ingreso, `Registró ${await this.resumen(tx, ingreso)}`);
             return ingreso;
@@ -85,12 +90,14 @@ export class MovimientoFinancieroService {
     }
 
     async createGasto(data: CreateGastoDto) {
-        await this.validarEvento(data.idEvento);
-        await this.validarFecha(data.idEvento, data.fecha);
-        await this.validarRubro(data.idRubro, 'Gasto');
-        await this.validarProveedor(data.idProveedor, data.idRubro);
-
         return this.prisma.$transaction(async (tx) => {
+            // Revisar y guardar van juntos: el rubro y el proveedor no cambian en el medio (ver utils/bloqueo.ts)
+            await bloquearFinanzas(tx);
+            await this.validarEvento(tx, data.idEvento);
+            await this.validarFecha(tx, data.idEvento, data.fecha);
+            await this.validarRubro(tx, data.idRubro, 'Gasto');
+            await this.validarProveedor(tx, data.idProveedor, data.idRubro);
+
             const gasto = await tx.movimientoFinanciero.create({ data: { ...data, tipoMovimiento: 'Gasto' } });
             await this.auditar(tx, 'gastos.crear', gasto, `Registró ${await this.resumen(tx, gasto)}`);
             return gasto;
@@ -104,26 +111,28 @@ export class MovimientoFinancieroService {
         después se bloqueó no impide corregir el monto de un ingreso viejo).
     */
     async updateIngreso(id: number, data: UpdateIngresoDto) {
-        const actual = await this.buscarMovimiento(id, 'Ingreso');
-        await this.validarCambioDeFecha(actual, data.fecha);
-
-        const idRubroFinal = data.idRubro ?? actual.idRubro;
-        const idFuenteFinal = data.idFuente ?? actual.idFuente;
-        const cambioRubro = idRubroFinal !== actual.idRubro;
-        const cambioFuente = idFuenteFinal !== actual.idFuente;
-
-        if (cambioRubro) {
-            await this.validarRubro(idRubroFinal, 'Ingreso');
-        }
-        // Ingresos cargados antes de que existieran las fuentes: al editarlos se exige completarla
-        if (idFuenteFinal === null) {
-            throw new BadRequestException('El ingreso no tiene fuente asignada: indicá una para poder guardarlo');
-        }
-        if (cambioRubro || cambioFuente) {
-            await this.validarFuente(idFuenteFinal, idRubroFinal);
-        }
-
         return this.prisma.$transaction(async (tx) => {
+            // Se busca con el candado puesto: si otro lo acaba de borrar, responde que no existe
+            await bloquearFinanzas(tx);
+            const actual = await this.buscarMovimiento(tx, id, 'Ingreso');
+            await this.validarCambioDeFecha(tx, actual, data.fecha);
+
+            const idRubroFinal = data.idRubro ?? actual.idRubro;
+            const idFuenteFinal = data.idFuente ?? actual.idFuente;
+            const cambioRubro = idRubroFinal !== actual.idRubro;
+            const cambioFuente = idFuenteFinal !== actual.idFuente;
+
+            if (cambioRubro) {
+                await this.validarRubro(tx, idRubroFinal, 'Ingreso');
+            }
+            // Ingresos cargados antes de que existieran las fuentes: al editarlos se exige completarla
+            if (idFuenteFinal === null) {
+                throw new BadRequestException('El ingreso no tiene fuente asignada: indicá una para poder guardarlo');
+            }
+            if (cambioRubro || cambioFuente) {
+                await this.validarFuente(tx, idFuenteFinal, idRubroFinal);
+            }
+
             const actualizado = await tx.movimientoFinanciero.update({ where: { id }, data });
             await this.auditarEdicion(tx, 'ingresos.editar', actual, actualizado);
             return actualizado;
@@ -131,25 +140,27 @@ export class MovimientoFinancieroService {
     }
 
     async updateGasto(id: number, data: UpdateGastoDto) {
-        const actual = await this.buscarMovimiento(id, 'Gasto');
-        await this.validarCambioDeFecha(actual, data.fecha);
-
-        const idRubroFinal = data.idRubro ?? actual.idRubro;
-        const idProveedorFinal = data.idProveedor ?? actual.idProveedor;
-        const cambioRubro = idRubroFinal !== actual.idRubro;
-        const cambioProveedor = idProveedorFinal !== actual.idProveedor;
-
-        if (cambioRubro) {
-            await this.validarRubro(idRubroFinal, 'Gasto');
-        }
-        if (idProveedorFinal === null) {
-            throw new BadRequestException('El gasto no tiene proveedor asignado: indicá uno para poder guardarlo');
-        }
-        if (cambioRubro || cambioProveedor) {
-            await this.validarProveedor(idProveedorFinal, idRubroFinal);
-        }
-
         return this.prisma.$transaction(async (tx) => {
+            // Se busca con el candado puesto: si otro lo acaba de borrar, responde que no existe
+            await bloquearFinanzas(tx);
+            const actual = await this.buscarMovimiento(tx, id, 'Gasto');
+            await this.validarCambioDeFecha(tx, actual, data.fecha);
+
+            const idRubroFinal = data.idRubro ?? actual.idRubro;
+            const idProveedorFinal = data.idProveedor ?? actual.idProveedor;
+            const cambioRubro = idRubroFinal !== actual.idRubro;
+            const cambioProveedor = idProveedorFinal !== actual.idProveedor;
+
+            if (cambioRubro) {
+                await this.validarRubro(tx, idRubroFinal, 'Gasto');
+            }
+            if (idProveedorFinal === null) {
+                throw new BadRequestException('El gasto no tiene proveedor asignado: indicá uno para poder guardarlo');
+            }
+            if (cambioRubro || cambioProveedor) {
+                await this.validarProveedor(tx, idProveedorFinal, idRubroFinal);
+            }
+
             const actualizado = await tx.movimientoFinanciero.update({ where: { id }, data });
             await this.auditarEdicion(tx, 'gastos.editar', actual, actualizado);
             return actualizado;
@@ -157,8 +168,9 @@ export class MovimientoFinancieroService {
     }
 
     async deleteIngreso(id: number) {
-        const ingreso = await this.buscarMovimiento(id, 'Ingreso');
         return this.prisma.$transaction(async (tx) => {
+            await bloquearFinanzas(tx);
+            const ingreso = await this.buscarMovimiento(tx, id, 'Ingreso');
             const resumen = await this.resumen(tx, ingreso);
             const eliminado = await tx.movimientoFinanciero.delete({ where: { id } });
             await this.auditar(tx, 'ingresos.eliminar', ingreso, `Eliminó ${resumen}`);
@@ -167,8 +179,9 @@ export class MovimientoFinancieroService {
     }
 
     async deleteGasto(id: number) {
-        const gasto = await this.buscarMovimiento(id, 'Gasto');
         return this.prisma.$transaction(async (tx) => {
+            await bloquearFinanzas(tx);
+            const gasto = await this.buscarMovimiento(tx, id, 'Gasto');
             const resumen = await this.resumen(tx, gasto);
             const eliminado = await tx.movimientoFinanciero.delete({ where: { id } });
             await this.auditar(tx, 'gastos.eliminar', gasto, `Eliminó ${resumen}`);
@@ -214,16 +227,23 @@ export class MovimientoFinancieroService {
     }
 
     // Chequear el tipo evita que, por ejemplo, la ruta de gastos borre un ingreso
-    private async buscarMovimiento(id: number, tipo: TipoMovimiento) {
-        const movimiento = await this.prisma.movimientoFinanciero.findUnique({ where: { id } });
+    private async buscarMovimiento(db: Prisma.TransactionClient, id: number, tipo: TipoMovimiento) {
+        const movimiento = await db.movimientoFinanciero.findUnique({ where: { id } });
         if (!movimiento || movimiento.tipoMovimiento !== tipo) {
             throw new NotFoundException(`No existe el ${tipo.toLowerCase()} indicado`);
         }
         return movimiento;
     }
 
-    private async validarEvento(idEvento: number) {
-        const evento = await this.prisma.evento.findUnique({ where: { id: idEvento } });
+    // Pedir los movimientos de un evento que no existe no es "una lista vacía"
+    private async exigirEvento(idEvento: number) {
+        if (!(await this.prisma.evento.findUnique({ where: { id: idEvento }, select: { id: true } }))) {
+            throw new NotFoundException('El evento indicado no existe');
+        }
+    }
+
+    private async validarEvento(db: Prisma.TransactionClient, idEvento: number) {
+        const evento = await db.evento.findUnique({ where: { id: idEvento } });
         if (!evento) {
             throw new NotFoundException('El evento indicado no existe');
         }
@@ -240,8 +260,8 @@ export class MovimientoFinancieroService {
         jornadas). Fuera de esa ventana es casi seguro un error de tipeo
         (ej: el año 1900 o 2062) y desarma los informes por año.
     */
-    private async validarFecha(idEvento: number, fecha: Date) {
-        const { _min, _max } = await this.prisma.jornada.aggregate({
+    private async validarFecha(db: Prisma.TransactionClient, idEvento: number, fecha: Date) {
+        const { _min, _max } = await db.jornada.aggregate({
             where: { idEvento },
             _min: { fechaHoraInicio: true },
             _max: { fechaHoraFin: true },
@@ -262,14 +282,14 @@ export class MovimientoFinancieroService {
     }
 
     // Al editar solo se revisa si la fecha cambia: un movimiento viejo se puede corregir sin tocarla
-    private async validarCambioDeFecha(actual: { idEvento: number; fecha: Date }, fechaNueva?: Date) {
+    private async validarCambioDeFecha(db: Prisma.TransactionClient, actual: { idEvento: number; fecha: Date }, fechaNueva?: Date) {
         if (fechaNueva && diaDeMovimiento(fechaNueva) !== diaDeMovimiento(actual.fecha)) {
-            await this.validarFecha(actual.idEvento, fechaNueva);
+            await this.validarFecha(db, actual.idEvento, fechaNueva);
         }
     }
 
-    private async validarRubro(idRubro: number, tipo: TipoMovimiento) {
-        const rubro = await this.prisma.rubro.findUnique({ where: { id: idRubro } });
+    private async validarRubro(db: Prisma.TransactionClient, idRubro: number, tipo: TipoMovimiento) {
+        const rubro = await db.rubro.findUnique({ where: { id: idRubro } });
         if (!rubro) {
             throw new NotFoundException('El rubro indicado no existe');
         }
@@ -280,8 +300,8 @@ export class MovimientoFinancieroService {
     }
 
     // Se trae solo la fila de la tabla intermedia del rubro elegido: si viene vacía, no están asociados.
-    private async validarFuente(idFuente: number, idRubro: number) {
-        const fuente = await this.prisma.fuenteIngreso.findUnique({
+    private async validarFuente(db: Prisma.TransactionClient, idFuente: number, idRubro: number) {
+        const fuente = await db.fuenteIngreso.findUnique({
             where: { id: idFuente },
             include: { rubros: { where: { idRubro } } },
         });
@@ -296,8 +316,8 @@ export class MovimientoFinancieroService {
         }
     }
 
-    private async validarProveedor(idProveedor: number, idRubro: number) {
-        const proveedor = await this.prisma.proveedor.findUnique({
+    private async validarProveedor(db: Prisma.TransactionClient, idProveedor: number, idRubro: number) {
+        const proveedor = await db.proveedor.findUnique({
             where: { id: idProveedor },
             include: { rubros: { where: { idRubro } } },
         });

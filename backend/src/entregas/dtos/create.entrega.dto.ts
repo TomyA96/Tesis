@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayNotEmpty, IsArray, IsInt, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayNotEmpty, IsArray, IsInt, IsOptional, IsString, Max, MaxLength, Min, IsObject, ValidateNested } from 'class-validator';
 import { EsId } from '../../utils/validaciones';
 
 // Cuántos tickets de un lote se le dan al local: se toman los que están en mano, de número más bajo
@@ -23,6 +23,7 @@ export class CreateEntregaDto {
     @IsArray()
     @ArrayNotEmpty({ message: 'Cargá la cantidad en al menos un lote' })
     @ValidateNested({ each: true })
+    @IsObject({ each: true, message: 'Cada lote de la entrega tiene que indicar su id y su cantidad' })
     @Type(() => ItemEntregaDto)
     items!: ItemEntregaDto[];
 

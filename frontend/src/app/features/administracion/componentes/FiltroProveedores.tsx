@@ -4,6 +4,7 @@ import Btn from "../../../ui/componentes/Btn";
 import ContenedorFiltros from "../../../ui/componentes/ContenedorFiltros";
 import { opcionesEstadoProveedor, type Proveedor, type EstadoProveedor } from "../../../services/proveedoresService";
 import type { Rubro } from "../../../services/rubrosService";
+import { contiene } from "../../../utils/texto";
 
 export type FiltrosProveedores = {
     texto: string;
@@ -14,10 +15,8 @@ export type FiltrosProveedores = {
 export const filtrosProveedoresVacios: FiltrosProveedores = { texto: "", idRubro: "", estado: "" };
 
 export const aplicarFiltrosProveedores = (proveedores: Proveedor[], filtros: FiltrosProveedores) => {
-    const texto = filtros.texto.trim().toLowerCase();
-
     return proveedores.filter((proveedor) => {
-        const coincideTexto = proveedor.nombre.toLowerCase().includes(texto);
+        const coincideTexto = contiene(proveedor.nombre, filtros.texto);
         // El proveedor pasa el filtro si alguno de sus rubros es el elegido
         const coincideRubro =
             filtros.idRubro === "" || proveedor.rubros.some((rubro) => rubro.id === filtros.idRubro);

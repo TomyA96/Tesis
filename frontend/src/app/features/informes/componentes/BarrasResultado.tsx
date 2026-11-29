@@ -46,20 +46,21 @@ const BarrasResultado = ({ eventos, formato, mejores = 3, peores = 2 }: BarrasRe
     const ancho = (valor: number) => (max === 0 ? 0 : (Math.abs(valor) / max) * 100);
 
     const fila = (evento: EventoResultado) => (
-        <div key={evento.id} className="grid grid-cols-[minmax(0,9rem)_1fr_1fr_7.5rem] items-center" title={evento.nombre}>
+        <div key={evento.id} className="grid grid-cols-2 items-center gap-y-1 @sm:grid-cols-[minmax(0,9rem)_1fr_1fr_7.5rem]" title={evento.nombre}>
             <p className="truncate pr-3 text-sm font-medium text-slate-700">{evento.nombre}</p>
             {/* Mitad izquierda: pérdidas, crecen hacia la izquierda desde el centro */}
-            <div className="flex h-3 justify-end border-r border-slate-300">
+            <div className="order-1 flex h-3 justify-end border-r border-slate-300 @sm:order-none">
                 {evento.ganancia < 0 && (
                     <div className="h-full rounded-l" style={{ width: `${ancho(evento.ganancia)}%`, backgroundColor: COLOR_PERDIO }} />
                 )}
             </div>
             {/* Mitad derecha: ganancias */}
-            <div className="flex h-3">
+            <div className="order-1 flex h-3 @sm:order-none">
                 {evento.ganancia > 0 && (
                     <div className="h-full rounded-r" style={{ width: `${ancho(evento.ganancia)}%`, backgroundColor: COLOR_GANO }} />
                 )}
             </div>
+            {/* En una tarjeta angosta va arriba, al lado del nombre; las dos mitades quedan abajo */}
             <div className="pl-3 text-right leading-tight">
                 <p className="text-xs font-semibold tabular-nums text-slate-700">{formato(evento.ganancia)}</p>
                 <p className="text-[11px] tabular-nums text-slate-400">{formatoPorcentaje(evento.contribucion)}</p>
@@ -85,7 +86,7 @@ const BarrasResultado = ({ eventos, formato, mejores = 3, peores = 2 }: BarrasRe
                     ...(eventos.some((e) => e.ganancia < 0) ? [{ nombre: "Pérdida (% de lo perdido)", color: COLOR_PERDIO }] : []),
                 ]}
             />
-            <div className="flex flex-col gap-3">
+            <div className="@container flex flex-col gap-3">
                 {arriba.map(fila)}
                 {recortar && boton(`··· Ver ${ocultos} más`)}
                 {abajo.map(fila)}

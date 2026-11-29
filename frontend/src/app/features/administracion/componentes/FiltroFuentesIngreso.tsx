@@ -8,6 +8,7 @@ import {
     type EstadoFuenteIngreso,
 } from "../../../services/fuentesIngresoService";
 import type { Rubro } from "../../../services/rubrosService";
+import { contiene } from "../../../utils/texto";
 
 export type FiltrosFuentesIngreso = {
     texto: string;
@@ -18,10 +19,8 @@ export type FiltrosFuentesIngreso = {
 export const filtrosFuentesIngresoVacios: FiltrosFuentesIngreso = { texto: "", idRubro: "", estado: "" };
 
 export const aplicarFiltrosFuentesIngreso = (fuentes: FuenteIngreso[], filtros: FiltrosFuentesIngreso) => {
-    const texto = filtros.texto.trim().toLowerCase();
-
     return fuentes.filter((fuente) => {
-        const coincideTexto = fuente.nombre.toLowerCase().includes(texto);
+        const coincideTexto = contiene(fuente.nombre, filtros.texto);
         const coincideRubro =
             filtros.idRubro === "" || fuente.rubros.some((rubro) => rubro.id === filtros.idRubro);
         const coincideEstado = filtros.estado === "" || fuente.estado === filtros.estado;

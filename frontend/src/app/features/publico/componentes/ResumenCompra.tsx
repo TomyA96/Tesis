@@ -1,5 +1,5 @@
 import Btn from "../../../ui/componentes/Btn";
-import { agruparPorJornada, type LineaCompra } from "../compra";
+import { agruparPorJornada, jornadaCompleta, TOPE_POR_JORNADA, type LineaCompra } from "../compra";
 import { Minus, Plus } from "lucide-react";
 import { formatPrecioEntrada } from "../../../utils/formatoPrecio";
 
@@ -37,7 +37,9 @@ const ResumenCompra = ({ lineas, total, onCambiarCantidad, onContinuar }: Resume
                                         type="button"
                                         onClick={() => onCambiarCantidad(linea.idEntrada, 1)}
                                         aria-label={`Agregar una entrada ${linea.descripcion} de ${grupo.titulo}`}
-                                        className="cursor-pointer rounded-full border border-gray-300 p-1 hover:bg-gray-100"
+                                        disabled={jornadaCompleta(grupo.lineas)}
+                                        title={jornadaCompleta(grupo.lineas) ? TOPE_POR_JORNADA : undefined}
+                                        className="cursor-pointer disabled:cursor-not-allowed disabled:opacity-40 rounded-full border border-gray-300 p-1 hover:bg-gray-100"
                                     >
                                         <Plus className="h-3 w-3" />
                                     </button>
@@ -49,6 +51,7 @@ const ResumenCompra = ({ lineas, total, onCambiarCantidad, onContinuar }: Resume
 
                 {lineas.length === 0 && <p className="mb-2 flex justify-center p-10 text-gray-500">No hay entradas seleccionadas. Vuelva al menu anterior</p>}
                 {lineas.length > 0 && <p className="mt-2 font-bold">Total: {formatPrecioEntrada(total)}</p>}
+                {lineas.length > 0 && <p className="text-xs font-normal text-gray-500">{TOPE_POR_JORNADA}</p>}
             </div>
 
             <div className="flex justify-end">

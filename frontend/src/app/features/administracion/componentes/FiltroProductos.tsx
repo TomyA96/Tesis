@@ -9,6 +9,7 @@ import {
     type TipoProducto,
     type EstadoProducto,
 } from "../../../services/productosService";
+import { contiene } from "../../../utils/texto";
 
 export type FiltrosProductos = {
     texto: string;
@@ -16,13 +17,12 @@ export type FiltrosProductos = {
     estado: EstadoProducto | "";
 };
 
-export const filtrosProductosVacios: FiltrosProductos = { texto: "", tipo: "", estado: "" };
+// Así se entra a la pantalla, y a esto vuelve "Limpiar Filtros": los descontinuados se ven eligiéndolo en Estado
+export const filtrosProductosIniciales: FiltrosProductos = { texto: "", tipo: "", estado: "Disponible" };
 
 export const aplicarFiltrosProductos = (productos: Producto[], filtros: FiltrosProductos) => {
-    const texto = filtros.texto.trim().toLowerCase();
-
     return productos.filter((producto) => {
-        const coincideTexto = producto.nombre.toLowerCase().includes(texto);
+        const coincideTexto = contiene(producto.nombre, filtros.texto);
         const coincideTipo = filtros.tipo === "" || producto.tipo === filtros.tipo;
         const coincideEstado = filtros.estado === "" || producto.estado === filtros.estado;
         return coincideTexto && coincideTipo && coincideEstado;
@@ -63,7 +63,7 @@ const FiltroProductos = ({ filtros, onChange }: FiltroProductosProps) => {
                 />
             </div>
             <div className="flex items-end">
-                <Btn variant="outline" onClick={() => onChange(filtrosProductosVacios)}>
+                <Btn variant="outline" onClick={() => onChange(filtrosProductosIniciales)}>
                     Limpiar Filtros
                 </Btn>
             </div>

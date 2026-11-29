@@ -103,6 +103,22 @@ export class EntregasService {
         return puntoVenta;
     }
 
+    /*
+        Dentro de la transacción que entrega o asigna: toma la fila del local en
+        forma compartida (varias entregas no se esperan entre sí) y recién ahí
+        comprueba que exista y esté activo. Mientras tanto no se lo puede
+        eliminar ni desactivar.
+    */
+    static async bloquearLocalActivo(tx: Prisma.TransactionClient, idPuntoVenta: number, accion: 'entregar' | 'asignar') {
+        await tx.$queryRaw`SELECT id FROM puntos_venta WHERE id = ${idPuntoVenta} FOR SHARE`;
+        const puntoVenta = await tx.puntoVenta.findUnique({ where: { id: idPuntoVenta } });
+        if (!puntoVenta) throw new NotFoundException('No existe el punto de venta');
+        if (puntoVenta.estado !== 'Activo') {
+            throw new ConflictException(`${puntoVenta.nombre} está inactivo: no se le pueden ${accion} tickets`);
+        }
+        return puntoVenta;
+    }
+
     // Vista previa: qué números saldrían. No guarda nada.
     async previa(dto: CreateEntregaDto) {
         await this.obtenerPuntoVenta(dto.idPuntoVenta);
@@ -111,9 +127,8 @@ export class EntregasService {
     }
 
     async registrar(idUsuario: number, dto: CreateEntregaDto) {
-        const puntoVenta = await this.obtenerPuntoVenta(dto.idPuntoVenta);
-
         return this.prisma.$transaction(async (tx) => {
+            const puntoVenta = await EntregasService.bloquearLocalActivo(tx, dto.idPuntoVenta, 'entregar');
             const plan = await this.armarPlan(tx, dto.idEvento, dto.items);
             const idsTickets = plan.flatMap((d) => d.idsTickets);
 

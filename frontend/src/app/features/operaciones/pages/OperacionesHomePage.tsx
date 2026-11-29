@@ -19,6 +19,9 @@ type JornadaOperable = {
     numero: number;
 };
 
+// Cada cuánto se vuelve a pedir la lista de jornadas
+const MILISEGUNDOS_ACTUALIZACION = 60_000;
+
 const OperacionesHomePage = () => {
     const { permisos, puede } = useAuth();
     const [eventos, setEventos] = useState<Evento[]>([]);
@@ -26,11 +29,35 @@ const OperacionesHomePage = () => {
     const [cargando, setCargando] = useState(true);
     const [error, setError] = useState("");
 
+    /*
+        La lista se vuelve a pedir sola: con la pantalla abierta, una jornada
+        entra o sale de la ventana de operación, o la suspenden. Si una de esas
+        actualizaciones falla queda la lista anterior, y el error se muestra
+        solo cuando no hay ninguna.
+    */
     useEffect(() => {
-        getEventosPublicados()
-            .then((response) => setEventos(response))
-            .catch(() => setError("No se pudieron cargar las jornadas"))
-            .finally(() => setCargando(false));
+        let vigente = true;
+        let hayLista = false;
+        const cargar = () =>
+            getEventosPublicados()
+                .then((response) => {
+                    if (!vigente) return;
+                    hayLista = true;
+                    setEventos(response);
+                    setError("");
+                })
+                .catch(() => {
+                    if (vigente && !hayLista) setError("No se pudieron cargar las jornadas");
+                })
+                .finally(() => {
+                    if (vigente) setCargando(false);
+                });
+        cargar();
+        const intervalo = setInterval(cargar, MILISEGUNDOS_ACTUALIZACION);
+        return () => {
+            vigente = false;
+            clearInterval(intervalo);
+        };
     }, []);
 
     // Lo que este usuario puede hacer: de acá salen los botones de cada card

@@ -10,6 +10,7 @@ import { anularTicketsSinVender, limiteReservaVencida, ticketsSinRendir } from '
 import { generarDevolucionesPorCancelacion } from '../reembolsos/utils/devoluciones';
 import { AvisosService } from '../avisos/avisos.service';
 import { describirCambios, detalleEdicion, registrarAuditoria } from '../auditorias/registrar';
+import { bloquearEvento } from '../utils/bloqueo';
 import type { CodigoAccion } from '../auditorias/acciones';
 
 // Cuántos días después de su fecha original se sigue mostrando al público una jornada cancelada
@@ -117,8 +118,8 @@ export class EventosService {
         return this.porFechaDeInicio(eventos.map((e) => this.resumir(e)));
     }
 
-    async findOne(id: number) {
-        const evento = await this.prisma.evento.findUnique({
+    async findOne(id: number, db: Prisma.TransactionClient = this.prisma) {
+        const evento = await db.evento.findUnique({
             where: { id },
             include: { jornadas: this.jornadasOrdenadas }
         });
@@ -226,40 +227,43 @@ export class EventosService {
     }
 
     async removeEvento(id: number) {
-        const evento = await this.findOne(id);
-        if (!evento) {
-            throw new NotFoundException('No existe el evento que intentas eliminar');
-        }
+        const { eliminado, imagenes } = await this.prisma.$transaction(async (tx) => {
+            await bloquearEvento(tx, id);
+            const evento = await this.findOne(id, tx);
+            if (!evento) {
+                throw new NotFoundException('No existe el evento que intentas eliminar');
+            }
 
-        if (evento.jornadas.some((j) => j.estado !== 'Borrador')) {
-            throw new ConflictException('No puedes eliminar eventos que tengan jornadas publicadas o finalizadas');
-        }
+            if (evento.jornadas.some((j) => j.estado !== 'Borrador')) {
+                throw new ConflictException('No puedes eliminar eventos que tengan jornadas publicadas o finalizadas');
+            }
 
-        const movimientos = await this.prisma.movimientoFinanciero.count({ where: { idEvento: id } });
-        if (movimientos > 0) {
-            throw new ConflictException('No se puede eliminar: el evento tiene movimientos financieros registrados');
-        }
-        /*
-            Si todas las jornadas siguen en Borrador, ninguna estuvo Activa, así
-            que ninguna de sus entradas pudo publicarse ni tener tickets o
-            ventas reales: son seguras de borrar en cascada junto con el evento.
-        */
-        const imagenes = await this.imagenEventoService.findAllByEvento(id);
-        for (const imagen of imagenes) {
-            await this.imagenEventoService.remove(imagen.id);
-        }
-
-        return this.prisma.$transaction(async (tx) => {
+            const movimientos = await tx.movimientoFinanciero.count({ where: { idEvento: id } });
+            if (movimientos > 0) {
+                throw new ConflictException('No se puede eliminar: el evento tiene movimientos financieros registrados');
+            }
+            /*
+                Si todas las jornadas siguen en Borrador, ninguna estuvo Activa, así
+                que ninguna de sus entradas pudo publicarse ni tener tickets o
+                ventas reales: son seguras de borrar en cascada junto con el evento.
+            */
+            const imagenes = await tx.imagenEvento.findMany({ where: { idEvento: id } });
+            await tx.imagenEvento.deleteMany({ where: { idEvento: id } });
             await tx.entrada.deleteMany({ where: { jornada: { idEvento: id } } });
             await tx.jornada.deleteMany({ where: { idEvento: id } });
             const eliminado = await tx.evento.delete({ where: { id } });
             await this.auditar(tx, 'eventos.eliminar', id, `Eliminó el evento "${evento.nombre}" (estaba en borrador)`);
-            return eliminado;
-        });
+            return { eliminado, imagenes };
+        }, { timeout: 20000 });
+        // Los archivos se borran al final: si algo falló, el evento conserva su imagen
+        for (const imagen of imagenes) {
+            await this.imagenEventoService.borrarArchivo(imagen.url);
+        }
+        return eliminado;
     }
 
-    private async obtenerEvento(id: number) {
-        const evento = await this.findOne(id);
+    private async obtenerEvento(id: number, db?: Prisma.TransactionClient) {
+        const evento = await this.findOne(id, db);
         if (!evento) {
             throw new NotFoundException('No existe el evento');
         }
@@ -282,33 +286,34 @@ export class EventosService {
         (confirmarIncompletas); si no, se rechaza sin tocar nada.
     */
     async publicar(id: number, confirmarIncompletas = false) {
-        const evento = await this.obtenerEvento(id);
-
-        if (evento.estado !== 'Borrador' && evento.estado !== 'Activo') {
-            throw new ConflictException('Solo se pueden publicar eventos en Borrador o Activos');
-        }
-        const imagenes = await this.imagenEventoService.findAllByEvento(id);
-        if (imagenes.length === 0) {
-            throw new ConflictException('No se puede publicar un evento sin una imagen publicitaria');
-        }
-
-        const revision = await this.jornada.revisarPublicacion(id);
-        const completas = revision.filter((r) => r.faltantes.length === 0);
-        const incompletas = revision.length - completas.length;
-
-        if (revision.length === 0) {
-            throw new ConflictException('El evento no tiene jornadas en borrador para publicar');
-        }
-        // Un evento activo sin nada para vender no tiene sentido: hace falta al menos una completa
-        if (completas.length === 0) {
-            throw new ConflictException('Ninguna jornada está completa para publicarse: revisá lo que le falta a cada una');
-        }
-        if (incompletas > 0 && !confirmarIncompletas) {
-            throw new ConflictException(`${incompletas} jornada(s) no están completas y quedarían sin publicar. Confirmá para publicar solo las completas`);
-        }
-
         // Todo o nada: si falla una jornada, ni el evento ni las demás quedan publicados a medias
         await this.prisma.$transaction(async (tx) => {
+            await bloquearEvento(tx, id);
+            const evento = await this.obtenerEvento(id, tx);
+
+            if (evento.estado !== 'Borrador' && evento.estado !== 'Activo') {
+                throw new ConflictException('Solo se pueden publicar eventos en Borrador o Activos');
+            }
+            const imagenes = await tx.imagenEvento.count({ where: { idEvento: id } });
+            if (imagenes === 0) {
+                throw new ConflictException('No se puede publicar un evento sin una imagen publicitaria');
+            }
+
+            const revision = await this.jornada.revisarPublicacion(id, tx);
+            const completas = revision.filter((r) => r.faltantes.length === 0);
+            const incompletas = revision.length - completas.length;
+
+            if (revision.length === 0) {
+                throw new ConflictException('El evento no tiene jornadas en borrador para publicar');
+            }
+            // Un evento activo sin nada para vender no tiene sentido: hace falta al menos una completa
+            if (completas.length === 0) {
+                throw new ConflictException('Ninguna jornada está completa para publicarse: revisá lo que le falta a cada una');
+            }
+            if (incompletas > 0 && !confirmarIncompletas) {
+                throw new ConflictException(`${incompletas} jornada(s) no están completas y quedarían sin publicar. Confirmá para publicar solo las completas`);
+            }
+
             if (evento.estado === 'Borrador') {
                 await tx.evento.update({ where: { id }, data: { estado: 'Activo' } });
             }
@@ -318,7 +323,8 @@ export class EventosService {
             await this.auditar(tx, 'eventos.publicar', id,
                 `Publicó el evento "${evento.nombre}": ${completas.length} jornada(s) publicada(s)` +
                 (incompletas > 0 ? `, ${incompletas} incompleta(s) quedaron en borrador` : ''));
-        });
+        // Con margen: son los tickets de todas las jornadas juntas
+        }, { timeout: 20000 });
         return this.obtenerEvento(id);
     }
 
@@ -327,12 +333,13 @@ export class EventosService {
         suspender no lo cierra, y cada jornada se puede reprogramar por separado.
     */
     async suspender(id: number) {
-        const evento = await this.obtenerEvento(id);
-
-        if (evento.estado !== 'Activo') {
-            throw new ConflictException('Solo se pueden suspender las jornadas de un evento Activo');
-        }
         const idsSuspendidas = await this.prisma.$transaction(async (tx) => {
+            await bloquearEvento(tx, id);
+            const evento = await this.obtenerEvento(id, tx);
+
+            if (evento.estado !== 'Activo') {
+                throw new ConflictException('Solo se pueden suspender las jornadas de un evento Activo');
+            }
             const activas = await tx.jornada.findMany({ where: { idEvento: id, estado: 'Activo' }, select: { id: true } });
             const suspendidas = await tx.jornada.updateMany({
                 where: { id: { in: activas.map((j) => j.id) }, estado: 'Activo' },
@@ -343,7 +350,7 @@ export class EventosService {
             }
             await this.auditar(tx, 'eventos.suspender', id, `Suspendió el evento "${evento.nombre}": ${suspendidas.count} jornada(s) suspendida(s)`);
             return activas.map((j) => j.id);
-        });
+        }, { timeout: 20000 });
         // Ya guardado: el aviso a los compradores online (un mail por compra, con todas sus jornadas)
         this.avisos.avisarSuspension(idsSuspendidas);
 
@@ -356,28 +363,29 @@ export class EventosService {
         propio cierre (finalizar o cancelar).
     */
     async finalizar(id: number, descartarBorradores = false) {
-        const evento = await this.obtenerEvento(id);
-
-        if (evento.estado !== 'Activo') {
-            throw new ConflictException('Solo se pueden finalizar eventos que estén Activos');
-        }
-        const pendientes = evento.jornadas.filter((j) => j.estado === 'Activo' || j.estado === 'Suspendido');
-        if (pendientes.length > 0) {
-            throw new ConflictException('El evento todavía tiene jornadas activas o suspendidas: finalizalas o cancelalas primero');
-        }
-        const cerradas = evento.jornadas.filter((j) => j.estado === 'Finalizado' || j.estado === 'Cancelado');
-        if (cerradas.length === 0) {
-            throw new ConflictException('El evento no tuvo ninguna jornada: si no se va a realizar, eliminalo');
-        }
-        await this.validarRendicionesCompletas(id);
-
         await this.prisma.$transaction(async (tx) => {
+            await bloquearEvento(tx, id);
+            const evento = await this.obtenerEvento(id, tx);
+
+            if (evento.estado !== 'Activo') {
+                throw new ConflictException('Solo se pueden finalizar eventos que estén Activos');
+            }
+            const pendientes = evento.jornadas.filter((j) => j.estado === 'Activo' || j.estado === 'Suspendido');
+            if (pendientes.length > 0) {
+                throw new ConflictException('El evento todavía tiene jornadas activas o suspendidas: finalizalas o cancelalas primero');
+            }
+            const cerradas = evento.jornadas.filter((j) => j.estado === 'Finalizado' || j.estado === 'Cancelado');
+            if (cerradas.length === 0) {
+                throw new ConflictException('El evento no tuvo ninguna jornada: si no se va a realizar, eliminalo');
+            }
+            await this.validarRendicionesCompletas(tx, id);
+
             await this.resolverBorradores(tx, id, descartarBorradores);
             await tx.evento.update({ where: { id }, data: { estado: 'Finalizado' } });
             const borradores = evento.jornadas.filter((j) => j.estado === 'Borrador').length;
             await this.auditar(tx, 'eventos.finalizar', id,
                 `Finalizó el evento "${evento.nombre}"` + (borradores > 0 ? ` (descartó ${borradores} jornada(s) en borrador)` : ''));
-        });
+        }, { timeout: 20000 });
         return this.obtenerEvento(id);
     }
 
@@ -388,8 +396,8 @@ export class EventosService {
         Cancelar, en cambio, no se bloquea: es una urgencia, y los locales
         rinden después.
     */
-    private async validarRendicionesCompletas(idEvento: number) {
-        const pendientes = await this.ticketsSinRendirPorLocal(idEvento);
+    private async validarRendicionesCompletas(db: Prisma.TransactionClient, idEvento: number) {
+        const pendientes = await this.ticketsSinRendirPorLocal(idEvento, db);
         if (pendientes.length === 0) return;
 
         const detalle = pendientes.map((p) => `${p.puntoVenta.nombre} (${p.cantidad})`).join(', ');
@@ -399,15 +407,15 @@ export class EventosService {
     }
 
     // Cuántos tickets le quedan por rendir a cada local. La usan finalizar (para frenar) y el panel de pendientes (para avisar)
-    private async ticketsSinRendirPorLocal(idEvento: number) {
-        const pendientes = await this.prisma.ticketEvento.groupBy({
+    private async ticketsSinRendirPorLocal(idEvento: number, db: Prisma.TransactionClient = this.prisma) {
+        const pendientes = await db.ticketEvento.groupBy({
             by: ['idPuntoVenta'],
             where: ticketsSinRendir(idEvento),
             _count: true,
         });
         if (pendientes.length === 0) return [];
 
-        const puntos = await this.prisma.puntoVenta.findMany({
+        const puntos = await db.puntoVenta.findMany({
             where: { id: { in: pendientes.map((p) => p.idPuntoVenta as number) } },
             select: { id: true, nombre: true },
         });
@@ -469,20 +477,21 @@ export class EventosService {
         tampoco se tocan: las resuelve finalizar, como en cualquier otro cierre.
     */
     async cancelar(id: number) {
-        const evento = await this.obtenerEvento(id);
+        const idsACancelar = await this.prisma.$transaction(async (tx) => {
+            await bloquearEvento(tx, id);
+            const evento = await this.obtenerEvento(id, tx);
 
-        if (evento.estado !== 'Activo') {
-            throw new ConflictException('Solo se pueden cancelar eventos que estén Activos');
-        }
-        const ahora = new Date();
-        const idsACancelar = evento.jornadas
-            .filter((j) => j.estado === 'Suspendido' || (j.estado === 'Activo' && j.fechaHoraInicio > ahora))
-            .map((j) => j.id);
-        if (idsACancelar.length === 0) {
-            throw new ConflictException('El evento no tiene jornadas para cancelar: las que ya empezaron se finalizan');
-        }
+            if (evento.estado !== 'Activo') {
+                throw new ConflictException('Solo se pueden cancelar eventos que estén Activos');
+            }
+            const ahora = new Date();
+            const idsACancelar = evento.jornadas
+                .filter((j) => j.estado === 'Suspendido' || (j.estado === 'Activo' && j.fechaHoraInicio > ahora))
+                .map((j) => j.id);
+            if (idsACancelar.length === 0) {
+                throw new ConflictException('El evento no tiene jornadas para cancelar: las que ya empezaron se finalizan');
+            }
 
-        await this.prisma.$transaction(async (tx) => {
             // Mismo criterio que cancelar una jornada (ver JornadasService.cancelar)
             await tx.entrada.deleteMany({
                 where: { idJornada: { in: idsACancelar }, estado: 'Borrador', tickets: { none: {} } }
@@ -492,7 +501,8 @@ export class EventosService {
             await tx.jornada.updateMany({ where: { id: { in: idsACancelar } }, data: { estado: 'Cancelado' } });
             await this.auditar(tx, 'eventos.cancelar', id,
                 `Canceló el evento "${evento.nombre}": ${idsACancelar.length} jornada(s) cancelada(s), con sus tickets sin vender anulados y las devoluciones generadas`);
-        });
+            return idsACancelar;
+        }, { timeout: 20000 });
         // Ya guardado: el aviso a los compradores online de que su devolución quedó registrada
         this.avisos.avisarCancelacion(idsACancelar);
         return this.obtenerEvento(id);

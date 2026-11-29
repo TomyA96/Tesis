@@ -1,6 +1,7 @@
 import { CalendarDays, ChevronDown, Clock, MapPin } from "lucide-react";
 import { cn } from "../../../../lib/cn";
 import EntradaDetalle from "./EntradaDetalle";
+import { MAX_POR_JORNADA, TOPE_POR_JORNADA } from "../compra";
 import type { JornadaConEntradas } from "../../../services/eventosService";
 import { fechaCortaConDia, horaArgentina } from "../../../utils/zonaHoraria";
 
@@ -99,11 +100,13 @@ const JornadaPublica = ({ jornada, titulo, abierta, onAlternar, cantidades, onCa
 
             {desplegada && (
                 <div className="flex flex-col gap-3 border-t border-gray-100 p-4">
+                    <p className="text-xs text-gray-500">{TOPE_POR_JORNADA}</p>
                     {jornada.entradas.map((entrada) => (
                         <EntradaDetalle
                             key={entrada.id}
                             entrada={entrada}
                             cantidad={cantidades[entrada.id] ?? 0}
+                            puedeSumar={elegidas < MAX_POR_JORNADA}
                             onCambiarCantidad={(cambio) => onCambiarCantidad(entrada.id, cambio)}
                         />
                     ))}

@@ -114,7 +114,7 @@ const EventoPage = () => {
                     seccion="Eventos"
                     titulo="Nuevo evento"
                 />
-                <ContenedorDatos className="p-6">
+                <ContenedorDatos className="p-3 sm:p-6">
                     <CrearEventoForm
                         onCreated={(nuevo, avisoImagen) =>
                             // El state viaja con la navegación: es la forma de pasarle el aviso a la pantalla de detalle
@@ -167,8 +167,6 @@ const EventoPage = () => {
     const vigentes = jornadas.filter((j) => j.estado === "Borrador" || j.estado === "Activo" || j.estado === "Suspendido");
     const todasSuspendidas = vigentes.length > 0 && vigentes.every((j) => j.estado === "Suspendido");
     const finalizado = evento.estado === "Finalizado";
-    // Solo los tickets de jornadas que no se hicieron en su fecha se pueden devolver
-    const hayDevoluciones = jornadas.some((j) => j.estado === "Suspendido" || j.estado === "Cancelado");
     const sePuedePublicar = (evento.estado === "Borrador" || evento.estado === "Activo") && revision.length > 0;
 
     // Avisa cuántas jornadas en Borrador se pierden al cerrar el evento (el backend lo exige confirmado)
@@ -292,7 +290,8 @@ const EventoPage = () => {
                                 Órdenes online
                             </LinkBtn>
                         )}
-                        {hayDevoluciones && (
+                        {/* También sin jornadas suspendidas o canceladas: se puede devolver por excepción */}
+                        {evento.estado !== "Borrador" && (
                             <SiPuede permiso="reembolsos.aprobar">
                                 <LinkBtn to={RUTAS.eventos.reembolsos(evento.id)} variant="outline" size="sm">
                                     Reembolsos
@@ -339,7 +338,7 @@ const EventoPage = () => {
             {/* ── VENTANAS ─────────────────────────────────────────────────── */}
             {/* El Modal no renderiza nada cerrado: cada vez que se abre, el formulario arranca con los datos actuales */}
             <Modal isOpen={modal === "editar"} closeModal={() => setModal(null)} title="Editar evento">
-                <div className="w-[min(90vw,32rem)]">
+                <div className="w-[min(calc(100vw-4rem),32rem)]">
                     <EventoForm
                         modo="editar"
                         evento={evento}

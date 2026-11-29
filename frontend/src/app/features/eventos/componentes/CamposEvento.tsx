@@ -27,6 +27,7 @@ const CamposEvento = ({ datos, onChange, disabled = false }: CamposEventoProps) 
                 type="text"
                 placeholder="Ej: Expo Tecnología 2026"
                 required
+                maxLength={100}
                 disabled={disabled}
                 value={datos.nombre}
                 onChange={handleChange}

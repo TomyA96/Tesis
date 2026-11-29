@@ -5,6 +5,7 @@ import Btn from "../../../../ui/componentes/Btn";
 import ContenedorFiltros from "../../../../ui/componentes/ContenedorFiltros";
 import { opcionesEstadoUsuario, type EstadoUsuario, type Usuario } from "../../../../services/usuariosService";
 import type { Perfil } from "../../../../services/perfilesService";
+import { contiene } from "../../../../utils/texto";
 
 export type FiltrosUsuarios = {
     idPerfil: number ;
@@ -20,10 +21,8 @@ export const filtrosUsuariosVacios: FiltrosUsuarios = {
 };
 
 export const aplicarFiltrosUsuarios = (usuarios: Usuario[], filtros: FiltrosUsuarios) => {
-    const texto = filtros.nombreUsuario.trim().toLowerCase();
-
     return usuarios.filter((usuario) => {
-        const coincideNombre = usuario.nombre.toLowerCase().includes(texto) || usuario.usuario.toLowerCase().includes(texto);
+        const coincideNombre = contiene(usuario.nombre, filtros.nombreUsuario) || contiene(usuario.usuario, filtros.nombreUsuario);
         const coincideEstado = filtros.estado === "" || filtros.estado === usuario.estado;
         const coincidePerfil = filtros.idPerfil === 0 || usuario.perfiles.some((p) => p.idPerfil === filtros.idPerfil);
         return coincideNombre && coincideEstado && coincidePerfil;

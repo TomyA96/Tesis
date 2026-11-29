@@ -112,7 +112,7 @@ const LoteEntradasModal = ({ isOpen, jornadas, titulos, onCreado, onCancelar }: 
 
     return (
         <Modal isOpen={isOpen} closeModal={cerrar} title="Lote de entradas para varias jornadas">
-            <form noValidate onSubmit={onSubmit} className="grid w-[min(92vw,52rem)] gap-6 md:grid-cols-2">
+            <form noValidate onSubmit={onSubmit} className="grid w-[min(calc(100vw-4rem),52rem)] grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-2">
                 {/* ── Datos del lote ─────────────────────────────────────── */}
                 <div className="flex flex-col gap-3">
                     <Input
@@ -120,6 +120,7 @@ const LoteEntradasModal = ({ isOpen, jornadas, titulos, onCreado, onCancelar }: 
                         name="descripcion"
                         type="text"
                         placeholder="Ej: General, VIP"
+                        maxLength={100}
                         value={datos.descripcion}
                         onChange={(e) => cambiar({ descripcion: e.target.value })}
                     />

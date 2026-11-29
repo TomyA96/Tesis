@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useAuth } from "../../../context/AuthContext";
+import { PERMISOS_ADMINISTRAR_EVENTO } from "../administracion.config";
 import Btn from "../../../ui/componentes/Btn";
 import LinkBtn from "../../../ui/componentes/LinkBtn";
 import { RUTAS } from "../../../constantes/Rutas";
@@ -10,6 +12,8 @@ import type { FuenteIngreso } from "../../../services/fuentesIngresoService";
 import SiPuede from "../../../ui/navegacion/SiPuede";
 
 type ModalRegistrar = "nuevoGasto" | "nuevoIngreso" | null;
+
+const DURACION_AVISO_MS = 5000;
 
 type AccionesCardEventoProps = {
     idEvento: number;
@@ -24,26 +28,47 @@ type AccionesCardEventoProps = {
     no usa solo para pasárselos a los modales.
 */
 const AccionesCardEvento = ({ idEvento, rubros, proveedores, fuentes }: AccionesCardEventoProps) => {
+    const { puede } = useAuth();
     const [modalActivo, setModalActivo] = useState<ModalRegistrar>(null);
     const cerrarModal = () => setModalActivo(null);
+
+    /*
+        Confirmación de lo que se acaba de registrar. Desde acá no se ve la
+        lista, y quien solo carga tampoco puede abrirla: sin el aviso no sabría
+        si se guardó y podría cargar dos veces lo mismo. Se va solo.
+    */
+    const [aviso, setAviso] = useState("");
+    useEffect(() => {
+        if (!aviso) return;
+        const temporizador = setTimeout(() => setAviso(""), DURACION_AVISO_MS);
+        return () => clearTimeout(temporizador);
+    }, [aviso]);
+
+    const abrirModal = (modal: ModalRegistrar) => {
+        setAviso("");
+        setModalActivo(modal);
+    };
 
     return (
         <div className="flex flex-col gap-2">
             <div className="flex gap-2">
                 <SiPuede permiso={["gastos.crear", "rubros.ver", "proveedores.ver"]}>
-                    <Btn variant="outline" size="sm" className="flex-1" onClick={() => setModalActivo("nuevoGasto")}>
+                    <Btn variant="outline" size="sm" className="flex-1" onClick={() => abrirModal("nuevoGasto")}>
                         Registrar Gasto
                     </Btn>
                 </SiPuede>
                 <SiPuede permiso={["ingresos.crear", "rubros.ver", "fuentes.ver"]}>
-                    <Btn variant="outline" size="sm" className="flex-1" onClick={() => setModalActivo("nuevoIngreso")}>
+                    <Btn variant="outline" size="sm" className="flex-1" onClick={() => abrirModal("nuevoIngreso")}>
                         Registrar Ingreso
                     </Btn>
                 </SiPuede>
             </div>
-            <LinkBtn variant="primary" size="sm" className="w-full" to={RUTAS.administracion.administrarEvento(idEvento)}>
-                Administrar Evento
-            </LinkBtn>
+            {PERMISOS_ADMINISTRAR_EVENTO.some(puede) && (
+                <LinkBtn variant="primary" size="sm" className="w-full" to={RUTAS.administracion.administrarEvento(idEvento)}>
+                    Administrar Evento
+                </LinkBtn>
+            )}
+            {aviso && <p role="status" className="text-center text-sm font-medium text-emerald-700">{aviso}</p>}
 
             <GastoModal
                 isOpen={modalActivo === "nuevoGasto"}
@@ -51,6 +76,7 @@ const AccionesCardEvento = ({ idEvento, rubros, proveedores, fuentes }: Acciones
                 idEvento={idEvento}
                 rubros={rubros}
                 proveedores={proveedores}
+                onSaved={() => setAviso("Gasto registrado")}
             />
             <IngresoModal
                 isOpen={modalActivo === "nuevoIngreso"}
@@ -58,6 +84,7 @@ const AccionesCardEvento = ({ idEvento, rubros, proveedores, fuentes }: Acciones
                 idEvento={idEvento}
                 rubros={rubros}
                 fuentes={fuentes}
+                onSaved={() => setAviso("Ingreso registrado")}
             />
         </div>
     );

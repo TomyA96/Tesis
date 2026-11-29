@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 import { CreateFuenteDto } from './dtos/create.fuente.dto';
 import { UpdateFuenteDto } from './dtos/update.fuente.dto';
 import { mismoNombre } from '../utils/texto';
-import { bloquear } from '../utils/bloqueo';
+import { bloquear, bloquearFinanzas } from '../utils/bloqueo';
 import { cambioDeLista, describirCambios, detalleEdicion, registrarAuditoria } from '../auditorias/registrar';
 import { CAMPOS_CONTACTO } from '../proveedores/proveedores.service';
 
@@ -28,8 +28,8 @@ export class FuentesIngresoService {
         }));
     }
 
-    async findOne(id: number) {
-        const fuente = await this.prisma.fuenteIngreso.findUnique({
+    async findOne(id: number, db: Prisma.TransactionClient = this.prisma) {
+        const fuente = await db.fuenteIngreso.findUnique({
             where: { id },
             include: { rubros: { include: { rubro: true } } },
         });
@@ -52,8 +52,8 @@ export class FuentesIngresoService {
     }
 
     // Una fuente le paga al evento: no puede estar en un rubro que solo es de gasto.
-    private async validarTiposRubros(idsRubros: number[]) {
-        const rubrosInvalidos = await this.prisma.rubro.findMany({
+    private async validarTiposRubros(db: Prisma.TransactionClient, idsRubros: number[]) {
+        const rubrosInvalidos = await db.rubro.findMany({
             where: { id: { in: idsRubros }, tipo: 'Gasto' },
             select: { nombre: true },
         });
@@ -66,9 +66,9 @@ export class FuentesIngresoService {
     }
 
     // Igual que en proveedores: no se saca un rubro donde la fuente ya tiene ingresos registrados
-    private async validarRubrosQuitados(idFuente: number, quitados: { id: number; nombre: string }[]) {
+    private async validarRubrosQuitados(db: Prisma.TransactionClient, idFuente: number, quitados: { id: number; nombre: string }[]) {
         if (quitados.length === 0) return;
-        const conIngresos = await this.prisma.movimientoFinanciero.groupBy({
+        const conIngresos = await db.movimientoFinanciero.groupBy({
             by: ['idRubro'],
             where: { idFuente, idRubro: { in: quitados.map((r) => r.id) } },
         });
@@ -95,11 +95,12 @@ export class FuentesIngresoService {
     async create(data: CreateFuenteDto) {
         const { idsRubros, estado, ...datosFuente } = data;
 
-        await this.validarTiposRubros(idsRubros);
-
         try {
             return await this.prisma.$transaction(async (tx) => {
                 // Revisar el nombre y guardar van juntos, con candado (ver utils/bloqueo.ts)
+                // Primero el de finanzas: los rubros no pueden cambiar mientras se revisan y se asocian
+                await bloquearFinanzas(tx);
+                await this.validarTiposRubros(tx, idsRubros);
                 await bloquear(tx, 'fuentes-ingreso');
                 await this.validarNombreDisponible(data.nombre, undefined, tx);
                 const fuente = await tx.fuenteIngreso.create({
@@ -127,18 +128,18 @@ export class FuentesIngresoService {
     async update(id: number, data: UpdateFuenteDto) {
         const { idsRubros, ...datosFuente } = data;
 
-        const fuente = await this.findOne(id);
-        if (!fuente) {
-            throw new NotFoundException('No existe la fuente de ingreso que intentás editar');
-        }
-
-        if (idsRubros) {
-            await this.validarTiposRubros(idsRubros);
-            await this.validarRubrosQuitados(id, fuente.rubros.filter((r) => !idsRubros.includes(r.id)));
-        }
-
         try {
             return await this.prisma.$transaction(async (tx) => {
+                // Revisar y guardar van juntos: nadie registra un movimiento ni cambia un rubro en el medio
+                await bloquearFinanzas(tx);
+                const fuente = await this.findOne(id, tx);
+                if (!fuente) {
+                    throw new NotFoundException('No existe la fuente de ingreso que intentás editar');
+                }
+                if (idsRubros) {
+                    await this.validarTiposRubros(tx, idsRubros);
+                    await this.validarRubrosQuitados(tx, id, fuente.rubros.filter((r) => !idsRubros.includes(r.id)));
+                }
                 if (data.nombre) {
                     await bloquear(tx, 'fuentes-ingreso');
                     await this.validarNombreDisponible(data.nombre, id, tx);
@@ -172,19 +173,21 @@ export class FuentesIngresoService {
     }
 
     async remove(id: number) {
-        const fuente = await this.findOne(id);
-        if (!fuente) {
-            throw new NotFoundException('No existe la fuente de ingreso que intentás eliminar');
-        }
-
-        const movimientos = await this.prisma.movimientoFinanciero.count({ where: { idFuente: id } });
-        if (movimientos !== 0) {
-            throw new ConflictException(
-                'No se puede eliminar: la fuente tiene ingresos registrados. Bloqueala en vez de eliminarla',
-            );
-        }
-
         return this.prisma.$transaction(async (tx) => {
+            // Si dos lo borran a la vez, el segundo espera y ya no lo encuentra
+            await bloquearFinanzas(tx);
+            const fuente = await this.findOne(id, tx);
+            if (!fuente) {
+                throw new NotFoundException('No existe la fuente de ingreso que intentás eliminar');
+            }
+
+            if ((await tx.movimientoFinanciero.count({ where: { idFuente: id } })) !== 0) {
+                throw new ConflictException(
+                    'No se puede eliminar: la fuente tiene ingresos registrados. Bloqueala en vez de eliminarla',
+                );
+            }
+
+            // Primero las filas de la tabla intermedia, si no la FK no deja borrar.
             await tx.fuenteIngresoRubro.deleteMany({ where: { idFuente: id } });
             const eliminada = await tx.fuenteIngreso.delete({ where: { id } });
             await registrarAuditoria(tx, {

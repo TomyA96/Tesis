@@ -1,9 +1,9 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { frontendUrl } from '../utils/configuracion';
-import { registrarAuditoria } from '../auditorias/registrar';
+import { plata, registrarAuditoria } from '../auditorias/registrar';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCompraDto } from './dtos/create.compra.dto';
-import { EstadoOrden, Prisma } from '@prisma/client';
+import { EstadoOrden, MedioDevolucion, Prisma } from '@prisma/client';
 import { limiteVentaOnline } from '../jornadas/utils/venta-online';
 import { liberarReservasVencidas, limiteReservaVencida } from '../entradas/utils/tickets';
 import { MercadoPagoService } from '../mercado-pago/mercado-pago.service';
@@ -11,9 +11,28 @@ import * as QRCode from 'qrcode';
 import { claveDeOrden, esClaveDeOrden } from './utils/clave-orden';
 import { MailService } from '../mail/mail.service';
 import { armarMailEntradas } from './utils/mail-entradas';
+import { emailDeLaCompra } from './utils/comprador';
+import { AvisosService } from '../avisos/avisos.service';
+import { bloquear, bloquearEventoCompartido } from '../utils/bloqueo';
+import { MAX_GRATIS_POR_COMPRADOR, MAX_POR_JORNADA, TOPE_POR_JORNADA } from './utils/limites';
 
 // Cuánto tiempo quedan reservadas las entradas de una compra con pago pendiente
 const MINUTOS_RESERVA = 10;
+
+// Hasta cuántas horas después de la compra se sigue mirando si una orden cancelada terminó pagándose
+const HORAS_PAGO_TARDIO = 24;
+
+// Para los topes, son del mismo comprador las compras con su DNI o con su email (el que dio en cada compra)
+type Comprador = { dni: string; email: string };
+const delComprador = ({ dni, email }: Comprador) =>
+    ({ OR: [{ cliente: { dni } }, { emailComprador: email }] }) satisfies Prisma.OrdenCompraWhereInput;
+
+// Las compras sin pagar de un comprador en un evento
+const pendientesDe = (idEvento: number, comprador: Comprador) => ({
+    ...delComprador(comprador),
+    estado: 'Pendiente',
+    detalles: { some: { entrada: { jornada: { idEvento } } } },
+}) satisfies Prisma.OrdenCompraWhereInput;
 
 @Injectable()
 export class ComprasService {
@@ -23,6 +42,7 @@ export class ComprasService {
         private prisma: PrismaService,
         private mercadoPago: MercadoPagoService,
         private mail: MailService,
+        private avisos: AvisosService,
     ) {}
 
     async createCompra(compraData: CreateCompraDto) {
@@ -41,12 +61,17 @@ export class ComprasService {
             transacción): las que no se pagaron liberan sus entradas.
         */
         await this.resolverReservasVencidas(entradas.map((e) => e.idEntrada));
+        // Igual con sus compras sin pagar: si ya se pagaron o se cancelaron, no tienen que frenar esta
+        await this.actualizarPendientes(idEvento, comprador);
 
         // let y no const: se asigna adentro del try, pero se usa después de él
         // (una const declarada dentro del try no existe fuera de sus llaves).
         let ordenRegistrada;
         try {
             ordenRegistrada = await this.prisma.$transaction( async (tx) => {
+                // Antes de mirar nada: si la jornada se está suspendiendo o cancelando, se espera y se ve cómo quedó
+                await bloquearEventoCompartido(tx, idEvento);
+
                 /*
                     Una compra puede incluir entradas de varias jornadas del mismo evento.
                     Filtrar por idEvento deja afuera, sin avisar, entradas de otro evento.
@@ -78,10 +103,33 @@ export class ComprasService {
                     entrada: entradasPedidas.find((e) => e.id === pedida.idEntrada)!,
                 }));
 
+                // El tope es por jornada: se suman todos sus lotes (el DTO solo mira cada uno por separado)
+                const porJornada = new Map<number, number>();
+                for (const p of pedidas) {
+                    porJornada.set(p.entrada.idJornada, (porJornada.get(p.entrada.idJornada) ?? 0) + p.cantidad);
+                }
+                if ([...porJornada.values()].some((cantidad) => cantidad > MAX_POR_JORNADA)) {
+                    throw new BadRequestException(TOPE_POR_JORNADA);
+                }
+
                 const total = pedidas.reduce(
                     (suma, p) => suma.plus(p.entrada.precio.mul(p.cantidad)),
                     new Prisma.Decimal(0),
                 );
+
+                /*
+                    Con candados: dos compras a la vez con el mismo DNI o el mismo
+                    email se revisan de a una. Se piden siempre en el mismo orden
+                    (alfabético), así dos compras no quedan esperándose una a la otra.
+                */
+                for (const nombre of [`compra:${idEvento}:dni:${comprador.dni}`, `compra:${idEvento}:email:${comprador.email}`]) {
+                    await bloquear(tx, nombre);
+                }
+                await this.exigirSinPendiente(tx, idEvento, comprador);
+                const gratis = pedidas.filter((p) => p.entrada.precio.isZero()).reduce((suma, p) => suma + p.cantidad, 0);
+                if (gratis > 0) {
+                    await this.exigirTopeDeGratuitas(tx, idEvento, comprador, gratis);
+                }
 
                 const cliente = await tx.cliente.upsert({
                     where: { dni: comprador.dni },
@@ -100,6 +148,8 @@ export class ComprasService {
                 const ordenCompra = await tx.ordenCompra.create({
                     data: {
                         idCliente: cliente.id,
+                        // Las entradas y los avisos de esta compra van a este email (ver utils/comprador)
+                        emailComprador: comprador.email,
                         canal: 'Online',
                         total: total,
                         estado: 'Pendiente',
@@ -127,29 +177,29 @@ export class ComprasService {
                     es apartar tickets concretos que estén Disponibles. No hace falta
                     controlar la capacidad: el lote nunca tuvo más tickets que lugares.
 
-                    Dos compras a la vez pueden elegir los mismos tickets. El
-                    updateMany solo cambia los que SIGUEN Disponibles: la base hace
-                    esperar a la segunda hasta que la primera termine, y entonces ya
-                    no los encuentra libres. Si apartó menos de los pedidos, otro se
-                    los llevó: se cancela todo (la transacción se deshace).
+                    FOR UPDATE deja los elegidos tomados hasta que termine esta
+                    compra, y SKIP LOCKED saltea los que otra está tomando en este
+                    momento: así dos compras a la vez eligen tickets distintos, sin
+                    esperarse ni rechazarse entre sí.
                 */
                 for (const p of pedidas) {
-                    const libres = await tx.ticketEvento.findMany({
-                        where: { idEntrada: p.idEntrada, estado: 'Disponible' },
-                        orderBy: { id: 'asc' },
-                        take: p.cantidad,
-                        select: { id: true },
-                    });
+                    const libres = await tx.$queryRaw<{ id: number }[]>`
+                        SELECT id FROM tickets_evento
+                        WHERE "idEntrada" = ${p.idEntrada} AND estado = 'Disponible'
+                        ORDER BY id
+                        LIMIT ${p.cantidad}
+                        FOR UPDATE SKIP LOCKED`;
                     if (libres.length < p.cantidad) {
-                        throw new ConflictException(`No quedan suficientes entradas ${p.entrada.descripcion}: quedan ${libres.length}`);
+                        // Los que otras compras están tomando todavía figuran libres: si alcanzan, vale reintentar
+                        const quedan = await tx.ticketEvento.count({ where: { idEntrada: p.idEntrada, estado: 'Disponible' } });
+                        throw new ConflictException(quedan >= p.cantidad
+                            ? 'Hubo mucha demanda en este momento, probá de nuevo'
+                            : `No quedan suficientes entradas ${p.entrada.descripcion}: quedan ${quedan}`);
                     }
-                    const apartados = await tx.ticketEvento.updateMany({
-                        where: { id: { in: libres.map((t) => t.id) }, estado: 'Disponible' },
+                    await tx.ticketEvento.updateMany({
+                        where: { id: { in: libres.map((t) => t.id) } },
                         data: { estado: 'Reservado', idOrden: ordenCompra.id, fechaHora: new Date() },
                     });
-                    if (apartados.count < p.cantidad) {
-                        throw new ConflictException('Hubo mucha demanda en este momento, probá de nuevo');
-                    }
                 }
 
                 if (total.isZero()) {
@@ -158,7 +208,8 @@ export class ComprasService {
 
                 return ordenCompra;
 
-            });
+            // Con margen: puede tener que esperar a otra compra del mismo comprador, o a un cambio en el evento
+            }, { timeout: 20000 });
         } catch (err) {
             // P2002: dos compras simultáneas intentaron crear al mismo cliente (DNI único).
             // No es un error del usuario: puede reintentar.
@@ -208,6 +259,57 @@ export class ComprasService {
         return ordenRegistrada;
     }
 
+    private async actualizarPendientes(idEvento: number, comprador: Comprador) {
+        const pendientes = await this.prisma.ordenCompra.findMany({
+            where: pendientesDe(idEvento, comprador),
+            select: { id: true, expiraEn: true },
+        });
+        for (const { id, expiraEn } of pendientes) {
+            try {
+                await this.sincronizarPago(id, { vencida: !!expiraEn && expiraEn <= limiteReservaVencida() });
+            } catch (err) {
+                const motivo = err instanceof Error ? err.message : String(err);
+                this.logger.warn(`No se pudo revisar la compra pendiente ${id}: ${motivo}`);
+            }
+        }
+    }
+
+    /*
+        Una sola compra sin pagar por comprador (DNI o email) y por evento: así
+        no se pueden acumular reservas. La anterior no se cancela (cualquiera
+        que sepa el DNI podría anularle la compra a otro mientras está pagando):
+        hay que pagarla o esperar a que venza.
+    */
+    private async exigirSinPendiente(tx: Prisma.TransactionClient, idEvento: number, comprador: Comprador) {
+        const pendiente = await tx.ordenCompra.findFirst({
+            where: { ...pendientesDe(idEvento, comprador), expiraEn: { gt: limiteReservaVencida() } },
+            select: { id: true },
+        });
+        if (pendiente) {
+            throw new ConflictException(
+                'Ya hay una compra pendiente de pago con este DNI o email para este evento: terminá el pago o esperá unos minutos y volvé a intentar',
+            );
+        }
+    }
+
+    // Las gratuitas se aprueban en el momento: sin tope, una persona podría quedarse con todas
+    private async exigirTopeDeGratuitas(tx: Prisma.TransactionClient, idEvento: number, comprador: Comprador, pedidas: number) {
+        const tiene = await tx.ticketEvento.count({
+            where: {
+                precio: 0,
+                estado: { in: ['Vendido', 'Usado'] },
+                entrada: { jornada: { idEvento } },
+                orden: { estado: 'Aprobada', ...delComprador(comprador) },
+            },
+        });
+        if (tiene + pedidas > MAX_GRATIS_POR_COMPRADOR) {
+            throw new ConflictException(
+                `Se pueden llevar hasta ${MAX_GRATIS_POR_COMPRADOR} entradas gratuitas por persona en cada evento` +
+                (tiene > 0 ? `: con este DNI o email ya se pidieron ${tiene}` : ''),
+            );
+        }
+    }
+
     /*
         La orden no se pudo cobrar (Mercado Pago no respondió): se cancela y
         sus tickets reservados vuelven a la venta. Solo si sigue Pendiente,
@@ -231,11 +333,19 @@ export class ComprasService {
         Para la pantalla a la que el cliente vuelve después de pagar: confirma
         con Mercado Pago cómo quedó el pago y devuelve el estado de la orden.
         No hace falta esperar al aviso (webhook): si llegó antes, ya está
-        aprobada; si no, se aprueba acá.
+        aprobada; si no, se aprueba acá. Pide la clave, igual que las entradas.
     */
-    async estadoDeCompra(idOrden: number) {
+    async estadoDeCompra(idOrden: number, clave: string) {
+        this.exigirClave(idOrden, clave);
         const estado = await this.sincronizarPago(idOrden);
         return { id: idOrden, estado };
+    }
+
+    // Con una clave equivocada se responde lo mismo que si la orden no existiera
+    private exigirClave(idOrden: number, clave: string) {
+        if (!clave || !esClaveDeOrden(idOrden, clave)) {
+            throw new NotFoundException('No encontramos esa compra');
+        }
     }
 
     /*
@@ -245,9 +355,7 @@ export class ComprasService {
         orden no existiera: no se le confirma a nadie qué números de orden hay.
     */
     async entradasDeCompra(idOrden: number, clave: string) {
-        if (!clave || !esClaveDeOrden(idOrden, clave)) {
-            throw new NotFoundException('No encontramos esa compra');
-        }
+        this.exigirClave(idOrden, clave);
         const orden = await this.prisma.ordenCompra.findUnique({
             where: { id: idOrden },
             include: {
@@ -285,7 +393,7 @@ export class ComprasService {
             codigoQR: ticket.codigoQR,
             imagenQR: await QRCode.toDataURL(ticket.codigoQR, { margin: 1, width: 240 }),
         })));
-        return { email: orden.cliente?.email ?? null, entradas };
+        return { email: emailDeLaCompra(orden), entradas };
     }
 
     // El aviso (webhook) de Mercado Pago dice que algo cambió en una order suya: se busca la nuestra.
@@ -335,6 +443,38 @@ export class ComprasService {
     }
 
     /*
+        Un pago puede acreditarse cuando la orden ya se canceló. Normalmente
+        avisa Mercado Pago, pero si ese aviso no llega (y el cliente no vuelve a
+        la página) nadie se enteraría: acá se vuelve a preguntar por las
+        canceladas recientes que tenían un cobro iniciado. Si alguna se pagó,
+        queda marcada como pago a devolver; la orden no se reactiva ni se tocan
+        entradas.
+
+        La llama la revisión periódica (ReservasVencidasService).
+    */
+    async revisarPagosTardios() {
+        const canceladas = await this.prisma.ordenCompra.findMany({
+            where: {
+                estado: 'Cancelada',
+                idOrdenMercadoPago: { not: null },
+                // Las ya marcadas (devueltas o no) no hace falta volver a mirarlas
+                pagoADevolverEn: null,
+                fechaHora: { gt: new Date(Date.now() - HORAS_PAGO_TARDIO * 60 * 60 * 1000) },
+            },
+            select: { id: true },
+            orderBy: { id: 'asc' },
+        });
+        for (const { id } of canceladas) {
+            try {
+                await this.sincronizarPago(id);
+            } catch (err) {
+                const motivo = err instanceof Error ? err.message : String(err);
+                this.logger.warn(`No se pudo revisar si la orden cancelada ${id} se pagó (se vuelve a intentar): ${motivo}`);
+            }
+        }
+    }
+
+    /*
         Le pregunta a Mercado Pago cómo quedó el pago y actualiza la orden en
         consecuencia. Se puede llamar las veces que haga falta (el aviso y la
         pantalla de retorno pueden coincidir): si la orden ya está resuelta, no
@@ -366,30 +506,43 @@ export class ComprasService {
         // El pago está acreditado
         if (mp.status === 'processed' && mp.statusDetail === 'accredited') {
             // Se cobró otro monto que el de la orden: no se aprueba hasta revisarlo
-            if (!new Prisma.Decimal(mp.totalAmount || 0).equals(orden.total)) {
-                this.logger.error(`La orden ${orden.id} se cobró por ${mp.totalAmount} y su total es ${orden.total}: no se aprobó`);
+            const cobrado = new Prisma.Decimal(mp.totalAmount || 0);
+            if (!cobrado.equals(orden.total)) {
+                await this.marcarPagoADevolver(orden.id, `Mercado Pago cobró ${plata(cobrado)} y la compra es de ${plata(orden.total)}`);
                 return orden.estado;
             }
             // Pagaron, pero la orden ya se había cancelado y sus entradas se liberaron: hay que devolverles el dinero
             if (orden.estado === 'Cancelada') {
-                this.logger.error(`DEVOLVER DINERO: la orden ${orden.id} se pagó en Mercado Pago (${orden.idOrdenMercadoPago}) pero ya estaba cancelada`);
+                await this.marcarPagoADevolver(orden.id, 'El pago llegó cuando la compra ya estaba cancelada');
                 return orden.estado;
             }
             try {
-                await this.prisma.$transaction((tx) => this.aprobarCompra(tx, orden.id));
+                const suspendidas = await this.prisma.$transaction(async (tx) => {
+                    // Si el evento se está cancelando, se espera: las dos cosas tocan la misma orden y sus entradas
+                    await this.compartirEventoDeLaOrden(tx, orden.id);
+                    await this.aprobarCompra(tx, orden.id);
+                    return tx.jornada.findMany({
+                        where: { estado: 'Suspendido', entradas: { some: { tickets: { some: { idOrden: orden.id } } } } },
+                        select: { id: true },
+                    });
+                }, { timeout: 20000 });
                 /*
                     Solo llega acá quien aprobó la orden: si el aviso y la pantalla de
                     retorno coinciden, el segundo choca en aprobarCompra (ConflictException)
                     y no entra. Así el mail sale una sola vez.
                 */
                 this.notificarAprobacion(orden.id);
+                // El aviso de la suspensión salió antes de que esta compra tuviera entradas: se le manda ahora
+                if (suspendidas.length > 0) {
+                    this.avisos.avisarSuspensionDeCompra(orden.id, suspendidas.map((j) => j.id));
+                }
                 return 'Aprobada';
             } catch (err) {
                 if (!(err instanceof ConflictException)) throw err;
                 // O la aprobó otro aviso justo antes, o la reserva venció. Se mira cómo quedó.
                 const actual = await this.prisma.ordenCompra.findUnique({ where: { id: orden.id }, select: { estado: true } });
                 if (actual?.estado === 'Aprobada') return 'Aprobada';
-                this.logger.error(`DEVOLVER DINERO: la orden ${orden.id} se pagó (${orden.idOrdenMercadoPago}) pero no se pudo aprobar: ${err.message}`);
+                await this.marcarPagoADevolver(orden.id, 'La reserva venció antes de confirmarse el pago');
                 return actual?.estado ?? orden.estado;
             }
         }
@@ -412,6 +565,60 @@ export class ComprasService {
 
         // Cualquier otro estado (creada, en proceso, rechazo de un intento…) dentro del plazo: la orden sigue como está
         return orden.estado;
+    }
+
+    // Una compra es de un solo evento: alcanza con mirar su primer renglón
+    private async compartirEventoDeLaOrden(tx: Prisma.TransactionClient, idOrden: number) {
+        const detalle = await tx.detalleOrdenCompra.findFirst({
+            where: { idOrden },
+            select: { entrada: { select: { jornada: { select: { idEvento: true } } } } },
+        });
+        if (detalle) {
+            await bloquearEventoCompartido(tx, detalle.entrada.jornada.idEvento);
+        }
+    }
+
+    /*
+        Se cobró y no hay entradas: queda anotado en la orden para que alguien
+        devuelva la plata (se ve en Órdenes online). Mercado Pago puede avisar
+        varias veces: se anota solo la primera, y una vez devuelto no vuelve a
+        aparecer.
+    */
+    private async marcarPagoADevolver(idOrden: number, motivo: string) {
+        const { count } = await this.prisma.ordenCompra.updateMany({
+            where: { id: idOrden, pagoADevolverEn: null },
+            data: { pagoADevolverEn: new Date(), pagoADevolverMotivo: motivo },
+        });
+        if (count > 0) {
+            this.logger.error(`DEVOLVER DINERO: la orden ${idOrden} se pagó y no tiene entradas. ${motivo}`);
+        }
+    }
+
+    // Desde el panel: la plata ya se devolvió (por fuera del sistema); queda cuándo, cómo y quién
+    async registrarDevolucionDePago(idOrden: number, medio: MedioDevolucion) {
+        return this.prisma.$transaction(async (tx) => {
+            // La condición es el candado: dos a la vez registran una sola
+            const { count } = await tx.ordenCompra.updateMany({
+                where: { id: idOrden, pagoADevolverEn: { not: null }, pagoDevueltoEn: null },
+                data: { pagoDevueltoEn: new Date(), pagoDevueltoMedio: medio },
+            });
+            const orden = await tx.ordenCompra.findUnique({ where: { id: idOrden } });
+            if (!orden) {
+                throw new NotFoundException('Orden de compra no encontrada');
+            }
+            if (count === 0) {
+                throw new ConflictException(
+                    orden.pagoDevueltoEn ? 'La devolución de ese pago ya estaba registrada' : 'Esa orden no tiene un pago para devolver',
+                );
+            }
+            await registrarAuditoria(tx, {
+                codigo: 'compras.devolverPago',
+                descripcion: `Registró la devolución del pago de la orden ${idOrden} (medio: ${medio}). Motivo: ${orden.pagoADevolverMotivo}`,
+                tabla: 'OrdenesCompra',
+                idRegistro: idOrden,
+            });
+            return { idOrden, devueltoEn: orden.pagoDevueltoEn };
+        });
     }
 
     /*
@@ -465,17 +672,17 @@ export class ComprasService {
 
     /*
         Reenvío desde el panel (el cliente avisa que no le llegó o que puso mal
-        el email). Si viene un email nuevo, se corrige el del cliente. Primero
+        el email). Si viene un email nuevo, se corrige el de esa compra. Primero
         se manda y después se guarda: si el envío falla no cambia nada y el
         usuario ve el error. Queda en la auditoría quién lo reenvió y a dónde.
     */
     async reenviarEntradas(idOrden: number, emailNuevo: string | undefined, idUsuario: number) {
-        const { email, emailAnterior, idCliente } = await this.enviarEntradas(idOrden, emailNuevo);
+        const { email, emailAnterior } = await this.enviarEntradas(idOrden, emailNuevo);
 
         const cambioEmail = email !== emailAnterior;
         await this.prisma.$transaction(async (tx) => {
             if (cambioEmail) {
-                await tx.cliente.update({ where: { id: idCliente }, data: { email } });
+                await tx.ordenCompra.update({ where: { id: idOrden }, data: { emailComprador: email } });
             }
             await registrarAuditoria(tx, {
                 idUsuario,
@@ -492,7 +699,7 @@ export class ComprasService {
     }
 
     /*
-        Arma el mail de una orden aprobada y lo manda (al email del cliente o
+        Arma el mail de una orden aprobada y lo manda (al email de la compra o
         al que se indique). Solo van los tickets que todavía sirven para
         entrar (Vendido): no los usados ni los reembolsados.
         Si sale, se anota cuándo en la orden. Si no, lanza el error.
@@ -530,7 +737,8 @@ export class ComprasService {
             throw new ConflictException('La compra no tiene entradas vigentes para enviar');
         }
 
-        const email = emailDestino ?? orden.cliente.email;
+        const emailAnterior = emailDeLaCompra(orden)!; // con cliente siempre hay un email
+        const email = emailDestino ?? emailAnterior;
         const frontend = frontendUrl();
 
         const correo = await armarMailEntradas({
@@ -554,6 +762,6 @@ export class ComprasService {
 
         await this.prisma.ordenCompra.update({ where: { id: orden.id }, data: { emailEnviadoEn: new Date() } });
 
-        return { email, emailAnterior: orden.cliente.email, idCliente: orden.cliente.id };
+        return { email, emailAnterior };
     }
 }

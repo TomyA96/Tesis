@@ -82,6 +82,8 @@
     --text-color-amber-800: var(--color-amber-800);
     --text-color-amber-900: var(--color-amber-900);
     --text-color-amber-950: var(--color-amber-950);
+    --text-color-orange-900: var(--color-orange-900);
+    --border-color-orange-300: var(--color-orange-300);
     --border-color-gray-100: var(--color-gray-100);
     --border-color-gray-200: var(--color-gray-200);
     --border-color-gray-300: var(--color-gray-300);
@@ -178,6 +180,8 @@
     --text-color-amber-800: #fde68a;
     --text-color-amber-900: #fde68a;
     --text-color-amber-950: #fde68a;
+    --text-color-orange-900: #fed7aa;
+    --border-color-orange-300: #8a4b1f;
     --border-color-gray-100: #243044;
     --border-color-gray-200: #2c3a52;
     --border-color-gray-300: #3a4a66;

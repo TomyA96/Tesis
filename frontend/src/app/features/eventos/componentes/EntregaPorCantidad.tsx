@@ -162,7 +162,7 @@ const EntregaPorCantidad = ({ idEvento, jornadas, titulos, lotes, puntos, jornad
                                 type="button"
                                 aria-expanded={abierta}
                                 onClick={() => alternar(jornada.id)}
-                                className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left text-sm hover:bg-gray-50"
+                                className="flex w-full cursor-pointer flex-wrap items-center gap-3 px-4 py-3 text-left text-sm hover:bg-gray-50"
                             >
                                 <span className={cn("text-gray-400 transition-transform", abierta && "rotate-90")}>▶</span>
                                 <span className="font-semibold text-gray-800">{titulos[jornada.id]}</span>
@@ -223,15 +223,18 @@ const EntregaPorCantidad = ({ idEvento, jornadas, titulos, lotes, puntos, jornad
 
             {/* ── TOTAL Y CONFIRMAR ─────────────────────────────────────────── */}
             <div className="flex flex-wrap items-end gap-4 rounded-lg border border-gray-200 bg-gray-50 p-4">
-                <Input
-                    label="Observación (opcional)"
-                    name="observacionEntrega"
-                    type="text"
-                    maxLength={500}
-                    className="min-w-[280px] bg-white"
-                    value={observacion}
-                    onChange={(e) => setObservacion(e.target.value)}
-                />
+                {/* En un celular ocupa todo el renglón */}
+                <div className="w-full sm:w-auto">
+                    <Input
+                        label="Observación (opcional)"
+                        name="observacionEntrega"
+                        type="text"
+                        maxLength={500}
+                        className="w-full bg-white sm:min-w-[280px]"
+                        value={observacion}
+                        onChange={(e) => setObservacion(e.target.value)}
+                    />
+                </div>
                 <span className="ml-auto pb-2 text-sm text-gray-600">
                     Total a entregar: <strong className="text-gray-900">{total}</strong>
                 </span>

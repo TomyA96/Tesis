@@ -4,6 +4,7 @@ import { MailService } from '../mail/mail.service';
 import { claveDeOrden } from '../compras/utils/clave-orden';
 import { frontendUrl } from '../utils/configuracion';
 import { armarMailCancelacion, armarMailReprogramacion, armarMailSuspension, type DatosAviso } from './utils/mail-avisos';
+import { compradorDeLaCompra } from '../compras/utils/comprador';
 
 const formatoPesos = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' });
 
@@ -26,15 +27,15 @@ export class AvisosService {
     ) {}
 
     // Las compras online con entradas en esas jornadas, agrupadas por orden (un mail por compra)
-    private async comprasAfectadas(idsJornadas: number[]) {
+    private async comprasAfectadas(idsJornadas: number[], idOrden?: number) {
         const tickets = await this.prisma.ticketEvento.findMany({
-            where: { entrada: { idJornada: { in: idsJornadas } }, idOrden: { not: null }, estado: { in: ['Vendido', 'Usado'] } },
+            where: { entrada: { idJornada: { in: idsJornadas } }, idOrden: idOrden ?? { not: null }, estado: { in: ['Vendido', 'Usado'] } },
             select: {
                 idOrden: true,
                 precio: true,
                 estado: true,
                 reembolso: { select: { estado: true } },
-                orden: { select: { cliente: { select: { nombre: true, email: true } } } },
+                orden: { select: { emailComprador: true, cliente: { select: { nombre: true, email: true } } } },
                 entrada: { select: { jornada: { select: { id: true, nombre: true, fechaHoraInicio: true, evento: { select: { nombre: true } } } } } },
             },
         });
@@ -43,7 +44,7 @@ export class AvisosService {
             porOrden.set(t.idOrden as number, [...(porOrden.get(t.idOrden as number) ?? []), t]);
         }
         return [...porOrden.entries()].flatMap(([idOrden, deLaOrden]) => {
-            const cliente = deLaOrden[0].orden?.cliente;
+            const cliente = compradorDeLaCompra(deLaOrden[0].orden);
             if (!cliente?.email) return [];
             const jornadas = new Map(deLaOrden.map((t) => [t.entrada.jornada.id, t.entrada.jornada]));
             const datos: DatosAviso = {
@@ -69,7 +70,16 @@ export class AvisosService {
 
     // Jornada(s) suspendida(s): el aviso, con el link para pedir la devolución si tiene entradas pagas sin usar
     avisarSuspension(idsJornadas: number[]) {
-        this.comprasAfectadas(idsJornadas)
+        this.mandarSuspension(idsJornadas);
+    }
+
+    // Lo mismo para una sola compra: la que se pagó cuando la jornada ya estaba suspendida
+    avisarSuspensionDeCompra(idOrden: number, idsJornadas: number[]) {
+        this.mandarSuspension(idsJornadas, idOrden);
+    }
+
+    private mandarSuspension(idsJornadas: number[], idOrden?: number) {
+        this.comprasAfectadas(idsJornadas, idOrden)
             .then((compras) =>
                 this.enviar(
                     compras.map(({ datos, tickets }) => {

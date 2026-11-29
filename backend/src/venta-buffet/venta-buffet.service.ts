@@ -3,6 +3,9 @@ import { MedioPagoBuffet, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateVentaBuffetDto } from './dtos/create.venta-buffet.dto';
 import { estaOperable } from '../jornadas/utils/ventana-operacion';
+import { bloquearCompartido } from '../utils/bloqueo';
+import { exigirVentaPropia, vendedorVisible } from '../utils/ventas-propias';
+import { exigirMismoTotal } from '../utils/total-esperado';
 
 // Lo que se muestra de cada venta en la lista de la caja
 const INCLUIR_VENTA = {
@@ -40,12 +43,14 @@ export class VentaBuffetService {
     /*
         Las ventas de la jornada, de la más nueva a la más vieja, y los totales
         de las que valen (las anuladas no suman): el total general y por medio
-        de pago, que es lo que se controla al cerrar la caja.
+        de pago, que es lo que se controla al cerrar la caja. Cada vendedor
+        recibe solo las suyas (ver utils/ventas-propias.ts).
     */
-    async ventas(idJornada: number) {
+    async ventas(idJornada: number, idUsuario: number) {
         await this.buscarJornada(idJornada);
+        const idVendedor = await vendedorVisible(this.prisma, idUsuario);
         const ventas = await this.prisma.ventaBuffet.findMany({
-            where: { idJornada },
+            where: { idJornada, idUsuario: idVendedor },
             include: INCLUIR_VENTA,
             orderBy: { id: 'desc' },
         });
@@ -57,7 +62,8 @@ export class VentaBuffetService {
             total: sumar(registradas.filter((v) => v.medioPago === medio)),
         }));
 
-        return { ventas, cantidad: registradas.length, total: sumar(registradas), porMedioPago };
+        // soloPropias: para que la pantalla diga si son las propias o las de todos
+        return { soloPropias: idVendedor !== undefined, ventas, cantidad: registradas.length, total: sumar(registradas), porMedioPago };
     }
 
     async registrar(idJornada: number, data: CreateVentaBuffetDto, idUsuario: number) {
@@ -70,37 +76,48 @@ export class VentaBuffetService {
             throw new BadRequestException('Hay un producto repetido en la venta');
         }
 
-        const asignados = await this.prisma.productoEvento.findMany({
-            where: { idEvento: jornada.idEvento, idProducto: { in: ids } },
-            include: { producto: true },
-        });
-        const productoDe = new Map(asignados.map((a) => [a.idProducto, a.producto]));
-        const faltantes = ids.filter((id) => !productoDe.has(id));
-        if (faltantes.length > 0) {
-            throw new ConflictException('Hay productos que no están asignados a este evento');
-        }
-        const descontinuados = asignados.filter((a) => a.producto.estado !== 'Disponible').map((a) => a.producto.nombre);
-        if (descontinuados.length > 0) {
-            throw new ConflictException(`Estos productos ya no se venden: ${descontinuados.join(', ')}`);
-        }
+        return this.prisma.$transaction(async (tx) => {
+            /*
+                Que el producto no se quite de la lista, no se descontinúe ni cambie
+                de precio entre esta revisión y la venta. Es el candado compartido:
+                las cajas no se esperan entre sí, solo mientras alguien guarda un
+                producto o una lista.
+            */
+            await bloquearCompartido(tx, 'productos');
 
-        // Precios de la base, con Decimal para no perder centavos al multiplicar y sumar
-        const detalles = data.items.map((item) => {
-            const precioUnitario = new Prisma.Decimal(productoDe.get(item.idProducto)!.precio);
-            return { idProducto: item.idProducto, cantidad: item.cantidad, precioUnitario, subtotal: precioUnitario.times(item.cantidad) };
-        });
-        const total = detalles.reduce((suma, d) => suma.plus(d.subtotal), new Prisma.Decimal(0));
+            const asignados = await tx.productoEvento.findMany({
+                where: { idEvento: jornada.idEvento, idProducto: { in: ids } },
+                include: { producto: true },
+            });
+            const productoDe = new Map(asignados.map((a) => [a.idProducto, a.producto]));
+            const faltantes = ids.filter((id) => !productoDe.has(id));
+            if (faltantes.length > 0) {
+                throw new ConflictException('Hay productos que no están asignados a este evento');
+            }
+            const descontinuados = asignados.filter((a) => a.producto.estado !== 'Disponible').map((a) => a.producto.nombre);
+            if (descontinuados.length > 0) {
+                throw new ConflictException(`Estos productos ya no se venden: ${descontinuados.join(', ')}`);
+            }
 
-        // La venta y sus renglones se guardan juntos (create anidado): todo o nada
-        return this.prisma.ventaBuffet.create({
-            data: {
-                idJornada,
-                idUsuario,
-                medioPago: data.medioPago,
-                total,
-                detalleVenta: { create: detalles },
-            },
-            include: INCLUIR_VENTA,
+            // Precios de la base, con Decimal para no perder centavos al multiplicar y sumar
+            const detalles = data.items.map((item) => {
+                const precioUnitario = new Prisma.Decimal(productoDe.get(item.idProducto)!.precio);
+                return { idProducto: item.idProducto, cantidad: item.cantidad, precioUnitario, subtotal: precioUnitario.times(item.cantidad) };
+            });
+            const total = detalles.reduce((suma, d) => suma.plus(d.subtotal), new Prisma.Decimal(0));
+            exigirMismoTotal(total, data.totalEsperado);
+
+            // La venta y sus renglones se guardan juntos (create anidado): todo o nada
+            return tx.ventaBuffet.create({
+                data: {
+                    idJornada,
+                    idUsuario,
+                    medioPago: data.medioPago,
+                    total,
+                    detalleVenta: { create: detalles },
+                },
+                include: INCLUIR_VENTA,
+            });
         });
     }
 
@@ -116,6 +133,7 @@ export class VentaBuffetService {
         if (!venta || venta.idJornada !== idJornada) {
             throw new NotFoundException('La venta no existe en esta jornada');
         }
+        await exigirVentaPropia(this.prisma, venta, idUsuario);
         // La condición sobre el estado es el candado: si dos cajas anulan a la vez, solo una lo consigue
         const anulada = await this.prisma.ventaBuffet.updateMany({
             where: { id: idVenta, estado: 'Registrada' },

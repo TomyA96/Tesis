@@ -39,8 +39,8 @@ export function crearCompra(compra: CompraEnviada) {
 }
 
 // Para la pantalla a la que se vuelve después de pagar: el backend confirma el pago con Mercado Pago
-export function getEstadoCompra(idOrden: number) {
-    return api.get<{ id: number; estado: EstadoOrden }>(`/compras/${idOrden}/estado`);
+export function getEstadoCompra(idOrden: number, clave: string) {
+    return api.get<{ id: number; estado: EstadoOrden }>(`/compras/${idOrden}/estado?clave=${encodeURIComponent(clave)}`);
 }
 
 // Una entrada comprada, con su QR ya dibujado como imagen (data URL)

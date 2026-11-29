@@ -49,6 +49,8 @@ export interface VentaPuerta {
 }
 
 export interface VentasPuerta {
+    // true: vienen solo las del usuario (el administrador recibe las de todos)
+    soloPropias: boolean;
     ventas: VentaPuerta[];
     cantidad: number;
     tickets: number;
@@ -68,7 +70,8 @@ export function getVentasPuerta(idJornada: number) {
 // Devuelve el PDF de los tickets vendidos, para imprimirlos en el momento
 export function venderEnPuerta(
     idJornada: number,
-    venta: { cantidad: number; medioPago: MedioPagoBuffet; confirmarSobreventa?: boolean },
+    // totalEsperado: lo que muestra la pantalla; si el precio cambió, el backend rechaza la venta
+    venta: { cantidad: number; medioPago: MedioPagoBuffet; totalEsperado: number; confirmarSobreventa?: boolean },
 ) {
     return api.postBlob(`/jornadas/${idJornada}/boleteria/ventas`, venta);
 }

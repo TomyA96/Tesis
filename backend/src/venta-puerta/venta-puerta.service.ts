@@ -5,6 +5,8 @@ import { CreateVentaPuertaDto } from './dtos/create.venta-puerta.dto';
 import { estaOperable } from '../jornadas/utils/ventana-operacion';
 import { pdfDeTickets } from '../entradas/utils/pdf-tickets';
 import { generarCodigoQR } from '../entradas/utils/tickets';
+import { exigirVentaPropia, vendedorVisible } from '../utils/ventas-propias';
+import { exigirMismoTotal } from '../utils/total-esperado';
 
 type Db = PrismaService | Prisma.TransactionClient;
 
@@ -92,11 +94,16 @@ export class VentaPuertaService {
         };
     }
 
-    // Las ventas de la jornada (la más nueva primero) y los totales de las que valen, como la caja del buffet
-    async ventas(idJornada: number) {
+    /*
+        Las ventas de la jornada (la más nueva primero) y los totales de las que
+        valen, como la caja del buffet. Cada vendedor recibe solo las suyas (ver
+        utils/ventas-propias.ts).
+    */
+    async ventas(idJornada: number, idUsuario: number) {
         await this.buscarJornada(idJornada);
+        const idVendedor = await vendedorVisible(this.prisma, idUsuario);
         const ventas = await this.prisma.ventaPuerta.findMany({
-            where: { idJornada },
+            where: { idJornada, idUsuario: idVendedor },
             include: INCLUIR_VENTA,
             orderBy: { id: 'desc' },
         });
@@ -109,6 +116,8 @@ export class VentaPuertaService {
         }));
 
         return {
+            // Para que la pantalla diga si son las propias o las de todos
+            soloPropias: idVendedor !== undefined,
             ventas,
             cantidad: registradas.length,
             tickets: registradas.reduce((suma, v) => suma + v.cantidad, 0),
@@ -133,6 +142,10 @@ export class VentaPuertaService {
                 if (!boleteria.habilitada) {
                     throw new ConflictException('La venta en puerta de esta jornada está pausada');
                 }
+                // Antes que la sobreventa: no tiene sentido pedir que se confirme una venta con el precio viejo
+                const precioUnitario = boleteria.precio;
+                const total = precioUnitario.times(data.cantidad);
+                exigirMismoTotal(total, data.totalEsperado);
 
                 // Se cuenta dentro de la transacción: así dos boleterías no ven el mismo número
                 const { comprometidos } = await this.ocupacion(tx, idJornada, jornada.capacidad);
@@ -144,14 +157,13 @@ export class VentaPuertaService {
                     );
                 }
 
-                const precioUnitario = boleteria.precio;
                 const venta = await tx.ventaPuerta.create({
                     data: {
                         idJornada,
                         idUsuario,
                         cantidad: data.cantidad,
                         precioUnitario,
-                        total: precioUnitario.times(data.cantidad),
+                        total,
                         medioPago: data.medioPago,
                         esSobreventa,
                     },
@@ -173,25 +185,47 @@ export class VentaPuertaService {
         const jornada = await this.buscarJornada(idJornada);
         this.validarOperable(jornada);
 
-        return this.prisma.$transaction(async (tx) => {
-            const venta = await this.buscarVenta(tx, idJornada, idVenta);
-            if (venta.tickets.some((t) => t.estado === 'Usado')) {
-                throw new ConflictException('Algún ticket de esta venta ya se usó para entrar: la venta no se puede anular');
-            }
-            // La condición sobre el estado es el candado: si dos personas anulan a la vez, solo una lo consigue
-            const anulada = await tx.ventaPuerta.updateMany({
-                where: { id: idVenta, estado: 'Registrada' },
-                data: { estado: 'Anulada', idUsuarioAnulacion: idUsuario, fechaAnulacion: new Date() },
-            });
-            if (anulada.count === 0) {
-                throw new ConflictException('La venta ya estaba anulada');
-            }
-            await tx.ticketEvento.updateMany({
-                where: { idVentaPuerta: idVenta, estado: 'Vendido' },
-                data: { estado: 'Anulado' },
-            });
-            return tx.ventaPuerta.findUnique({ where: { id: idVenta }, include: INCLUIR_VENTA });
-        });
+        return this.prisma.$transaction(
+            async (tx) => {
+                // Mismo candado que vender y reemitir: sobre la boletería pasan de a uno
+                await this.bloquearBoleteria(tx, idJornada);
+                const venta = await this.buscarVenta(tx, idJornada, idVenta);
+                await exigirVentaPropia(tx, venta, idUsuario);
+
+                // La condición sobre el estado es el candado: si dos personas anulan a la vez, solo una lo consigue
+                const anulada = await tx.ventaPuerta.updateMany({
+                    where: { id: idVenta, estado: 'Registrada' },
+                    data: { estado: 'Anulada', idUsuarioAnulacion: idUsuario, fechaAnulacion: new Date() },
+                });
+                if (anulada.count === 0) {
+                    throw new ConflictException('La venta ya estaba anulada');
+                }
+                await tx.ticketEvento.updateMany({
+                    where: { idVentaPuerta: idVenta, estado: 'Vendido' },
+                    data: { estado: 'Anulado' },
+                });
+
+                /*
+                    Se mira DESPUÉS de anular: el control de accesos no usa ese
+                    candado y alguien pudo entrar recién. Un ticket ya anulado no
+                    puede pasar a Usado, así que esta cuenta no se queda vieja.
+                    El error deshace todo lo anterior.
+                */
+                const entraron = await tx.ticketEvento.count({ where: { idVentaPuerta: idVenta, estado: 'Usado' } });
+                if (entraron > 0) {
+                    throw new ConflictException('Algún ticket de esta venta ya se usó para entrar: la venta no se puede anular');
+                }
+                // Si ya se devolvió (o se está devolviendo) un ticket, anular la venta devolvería esa plata dos veces
+                const conDevolucion = await tx.ticketEvento.count({
+                    where: { idVentaPuerta: idVenta, OR: [{ estado: 'Reembolsado' }, { reembolso: { estado: 'Pendiente' } }] },
+                });
+                if (conDevolucion > 0) {
+                    throw new ConflictException('Esta venta tiene una devolución aprobada o pendiente: no se puede anular');
+                }
+                return tx.ventaPuerta.findUnique({ where: { id: idVenta }, include: INCLUIR_VENTA });
+            },
+            { timeout: 20000 },
+        );
     }
 
     /*
@@ -209,6 +243,7 @@ export class VentaPuertaService {
             async (tx) => {
                 const boleteria = await this.bloquearBoleteria(tx, idJornada);
                 const venta = await this.buscarVenta(tx, idJornada, idVenta);
+                await exigirVentaPropia(tx, venta, idUsuario);
                 if (venta.estado !== 'Registrada') {
                     throw new ConflictException('La venta está anulada: no se puede reemitir');
                 }
@@ -223,6 +258,11 @@ export class VentaPuertaService {
                 });
                 if (count !== vigentes.length) {
                     throw new ConflictException('Algún ticket de la venta cambió mientras tanto. Recargá la pantalla y probá de nuevo');
+                }
+                // El ticket nuevo dejaría la solicitud colgada del viejo: primero se resuelve
+                const enDevolucion = await tx.reembolso.count({ where: { idTicket: { in: vigentes.map((t) => t.id) }, estado: 'Pendiente' } });
+                if (enDevolucion > 0) {
+                    throw new ConflictException('Un ticket de esta venta tiene una devolución pendiente: aprobala o rechazala antes de reemitir');
                 }
                 await tx.ventaPuerta.update({
                     where: { id: idVenta },
@@ -242,13 +282,16 @@ export class VentaPuertaService {
         transacción (FOR UPDATE): si dos boleterías venden a la vez, la
         segunda espera a la primera. Así los números de ticket no se repiten
         y la cuenta de capacidad ve lo que la otra acaba de vender.
+
+        Se bloquea primero y se lee después: así el precio y la pausa son los
+        de este momento, no los de antes de esperar el turno.
     */
     private async bloquearBoleteria(tx: Prisma.TransactionClient, idJornada: number) {
+        await tx.$queryRaw`SELECT id FROM entradas WHERE "idJornada" = ${idJornada} AND "esBoleteria" FOR UPDATE`;
         const boleteria = await tx.entrada.findFirst({ where: { idJornada, esBoleteria: true } });
         if (!boleteria) {
             throw new ConflictException('Esta jornada no tiene configurada la venta en puerta. Configurala desde el evento, en «Configurar boletería»');
         }
-        await tx.$queryRaw`SELECT id FROM entradas WHERE id = ${boleteria.id} FOR UPDATE`;
         return boleteria;
     }
 

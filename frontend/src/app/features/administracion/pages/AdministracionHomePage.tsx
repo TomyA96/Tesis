@@ -13,9 +13,11 @@ import { cargarAñosEventos } from "../../../utils/cargarAñosEventos";
 import { getRubros, type Rubro } from "../../../services/rubrosService";
 import { getProveedores, type Proveedor } from "../../../services/proveedoresService";
 import AccionesCardEvento from "../componentes/AccionesCardEvento";
+import AgregarProductosAEventos from "../componentes/AgregarProductosAEventos";
 import { getFuentesIngreso, type FuenteIngreso } from "../../../services/fuentesIngresoService";
 import SiPuede from "../../../ui/navegacion/SiPuede";
 import { useAuth } from "../../../context/AuthContext";
+import { PERMISOS_DE_MOVIMIENTOS } from "../administracion.config";
 
 type ErrorDeCarga = {
     proveedores: string;
@@ -30,6 +32,8 @@ const AdministracionHomePage = () => {
     const veRubros = puede("rubros.ver");
     const veProveedores = puede("proveedores.ver");
     const veFuentes = puede("fuentes.ver");
+    // Quien solo trabaja con los productos no tiene nada que ver con gastos ni ingresos
+    const titulo = PERMISOS_DE_MOVIMIENTOS.some(puede) ? "Gastos e ingresos por evento" : "Productos por evento";
     const añoActual = new Date().getFullYear();
     const [añoSeleccionado, setAñoSeleccionado] = useState<number>(añoActual);
     const [rubros, setRubros] = useState<Rubro[]>([])
@@ -38,6 +42,14 @@ const AdministracionHomePage = () => {
     const [eventos, setEventos] = useState<Evento[]>([]);
     const [error, setError] = useState<string>("");
     const [errorDeCarga, setErrorDeCarga] = useState<ErrorDeCarga>({rubrosError: "", proveedores: "", fuentesError: ""})
+
+    // Resultado de "Asignar productos a eventos": se ve unos segundos y se va solo
+    const [aviso, setAviso] = useState("");
+    useEffect(() => {
+        if (!aviso) return;
+        const temporizador = setTimeout(() => setAviso(""), 8000);
+        return () => clearTimeout(temporizador);
+    }, [aviso]);
 
     const eventosDelAño = useMemo(
         () => eventos.filter(
@@ -77,21 +89,27 @@ useEffect(() => {
             <EncabezadoPagina
                 icono={<PencilLine />}
                 seccion="Administración"
-                titulo="Gastos e ingresos por evento"
+                titulo={titulo}
                 acciones={
-                    <DropdownAnio
-                        años={cargarAñosEventos(eventos, añoActual)}
-                        value={añoSeleccionado}
-                        onChange={setAñoSeleccionado}
-                    />
+                    <>
+                        <SiPuede permiso={["productos.ver", "productos.asignar"]}>
+                            <AgregarProductosAEventos eventos={eventos} onAgregados={setAviso} />
+                        </SiPuede>
+                        <DropdownAnio
+                            años={cargarAñosEventos(eventos, añoActual)}
+                            value={añoSeleccionado}
+                            onChange={setAñoSeleccionado}
+                        />
+                    </>
                 }
             />
+            {aviso && <p role="status" className="rounded-lg bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">{aviso}</p>}
             {/* Si falla rubros, proveedores o fuentes, no se van a poder cargar movimientos */}
             {Object.values(errorDeCarga).filter(Boolean).map((mensaje) => (
                 <p key={mensaje} role="alert" className="text-sm text-red-600">{mensaje}</p>
             ))}
-            <ContenedorDatos className="max-h-[800px]" >
-                <div className="flex">
+            <ContenedorDatos className="md:max-h-[800px]" >
+                <div className="flex flex-col md:flex-row">
                     <div className={cn("flex-1 max-h-[650px] overflow-y-auto overflow-x-hidden gap-6 p-4 ", eventosDelAño.length > 0 ? 'flex flex-wrap content-start gap-6 justify-center' : 'flex flex-col justify-center items-center')}>
                         {error && <p className="text-red-500">{error}</p>}
                         {eventosDelAño.length > 0 ? (
@@ -114,7 +132,7 @@ useEffect(() => {
                                 <p className="text-gray-500">No hay eventos registrados para el año {añoSeleccionado}.</p>
                         )}
                     </div>
-                    <div className="flex flex-col  items-center gap-4 border-l border-gray-100 w-fit  px-8 my-5">
+                    <div className="order-first flex flex-col items-center gap-4 border-b border-gray-100 px-8 py-5 md:order-none md:my-5 md:w-fit md:border-b-0 md:border-l md:py-0">
                         <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-1">
                                 Administrar
                         </p>

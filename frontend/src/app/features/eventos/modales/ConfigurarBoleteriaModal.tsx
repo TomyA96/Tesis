@@ -112,7 +112,7 @@ const ConfigurarBoleteriaModal = ({ isOpen, jornadas, titulos, boleterias, onGua
 
     return (
         <Modal isOpen={isOpen} closeModal={cerrar} title="Configurar boletería">
-            <form noValidate onSubmit={onSubmit} className="grid w-[min(92vw,52rem)] gap-6 md:grid-cols-2">
+            <form noValidate onSubmit={onSubmit} className="grid w-[min(calc(100vw-4rem),52rem)] grid-cols-[minmax(0,1fr)] gap-6 md:grid-cols-2">
                 {/* ── La entrada de la puerta ──────────────────────────────── */}
                 <div className="flex flex-col gap-3">
                     <div className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm">

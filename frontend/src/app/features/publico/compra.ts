@@ -2,9 +2,10 @@
 // Viven en un archivo aparte para que ningún componente tenga que
 // importarlos de la página (evita que se importen entre sí en círculo).
 
-// Tope de entradas por tipo en una compra. Es solo una comodidad de la
-// pantalla: el backend es quien tiene que validar la disponibilidad real.
-export const MAX_POR_COMPRA = 10;
+// Tope de entradas por jornada en una compra, sumando todos sus tipos. Acá es
+// solo una comodidad de la pantalla: quien lo hace cumplir es el backend.
+export const MAX_POR_JORNADA = 4;
+export const TOPE_POR_JORNADA = `Hasta ${MAX_POR_JORNADA} entradas por fecha en cada compra`;
 
 /*
     Una línea del resumen: un tipo de entrada con la cantidad elegida. Una
@@ -45,3 +46,6 @@ export const totalDeLineas = (lineas: LineaCompra[]) =>
     lineas.reduce((suma, linea) => suma + linea.precioUnitario * linea.cantidad, 0);
 
 export const cantidadDeLineas = (lineas: LineaCompra[]) => lineas.reduce((suma, linea) => suma + linea.cantidad, 0);
+
+// ¿Esa jornada ya tiene elegido el máximo?
+export const jornadaCompleta = (lineas: LineaCompra[]) => cantidadDeLineas(lineas) >= MAX_POR_JORNADA;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { CreditCard, Minus, Plus, QrCode, Ticket, Users, Wallet } from "lucide-react";
 import Btn from "../../../ui/componentes/Btn";
@@ -10,6 +10,7 @@ import VentasPuertaDeLaJornada from "../componentes/VentasPuertaDeLaJornada";
 import ImprimirTickets from "../componentes/ImprimirTickets";
 import { cn } from "../../../../lib/cn";
 import { formatPrecio } from "../../../utils/formatoPrecio";
+import { aCentavos, esCambioDePrecio } from "../../../utils/precioCambiado";
 import { RUTAS } from "../../../constantes/Rutas";
 import { useAuth } from "../../../context/AuthContext";
 import type { Jornada } from "../../../services/jornadasService";
@@ -85,11 +86,33 @@ const VentaEntradas = () => {
         return () => clearInterval(intervalo);
     }, [recargar]);
 
+    /*
+        Si el precio cambia mientras la pantalla está abierta (al actualizarse o
+        porque el backend rechazó una venta) se avisa: quien cobra pudo haber
+        dicho el anterior. Una sobreventa a medio confirmar se cancela.
+    */
+    const precioActual = estado?.boleteria ? Number(estado.boleteria.precio) : null;
+    const precioVisto = useRef<number | null>(null);
+    const ventaRechazada = useRef(false);
+    useEffect(() => {
+        if (precioActual === null) return;
+        const anterior = precioVisto.current;
+        precioVisto.current = precioActual;
+        if (anterior === null || anterior === precioActual) return;
+        const inicio = ventaRechazada.current ? "La venta no se registró. " : "";
+        ventaRechazada.current = false;
+        setConfirmandoSobreventa(false);
+        setAviso({
+            tipo: "error",
+            texto: `${inicio}El precio de la entrada cambió: antes ${formatPrecio(anterior)}, ahora ${formatPrecio(precioActual)}`,
+        });
+    }, [precioActual]);
+
     if (error && !estado) {
-        return <p role="alert" className="px-6 text-sm text-red-600">{error}</p>;
+        return <p role="alert" className="px-3 sm:px-6 text-sm text-red-600">{error}</p>;
     }
     if (!estado) {
-        return <p className="px-6 text-sm text-gray-500">Cargando boletería…</p>;
+        return <p className="px-3 sm:px-6 text-sm text-gray-500">Cargando boletería…</p>;
     }
 
     const { boleteria, ocupacion } = estado;
@@ -97,7 +120,7 @@ const VentaEntradas = () => {
     // ── Sin boletería configurada: no hay nada para vender ─────────────────
     if (!boleteria) {
         return (
-            <ContenedorDatos className="mx-6 flex flex-col items-center gap-3 p-10 text-center">
+            <ContenedorDatos className="mx-3 sm:mx-6 w-auto flex flex-col items-center gap-3 p-6 sm:p-10 text-center">
                 <Ticket className="h-10 w-10 text-slate-300" />
                 <h2 className="text-lg font-semibold text-gray-800">Falta configurar la boletería de esta jornada</h2>
                 {puedeConfigurar ? (
@@ -126,7 +149,20 @@ const VentaEntradas = () => {
     const quedaSobreventa = ocupacion.comprometidos + cantidad > ocupacion.capacidad;
 
     const vender = async (confirmarSobreventa: boolean) => {
-        const pdf = await venderEnPuerta(jornada.id, { cantidad, medioPago, confirmarSobreventa });
+        ventaRechazada.current = false;
+        let pdf: Blob;
+        try {
+            pdf = await venderEnPuerta(jornada.id, { cantidad, medioPago, confirmarSobreventa, totalEsperado: aCentavos(total) });
+        } catch (err) {
+            if (err instanceof Error && esCambioDePrecio(err.message)) {
+                // Se trae el precio vigente: el efecto de arriba cambia este aviso por el que dice cuánto era y cuánto es
+                ventaRechazada.current = true;
+                setConfirmandoSobreventa(false);
+                setAviso({ tipo: "error", texto: err.message });
+                await recargar();
+            }
+            throw err;
+        }
         setImpresion({ pdf, titulo: `${tickets(cantidad)} · ${formatPrecio(total)} en ${medioPago}` });
         setAviso({ tipo: "ok", texto: `Venta registrada: ${tickets(cantidad)} por ${formatPrecio(total)} en ${medioPago}` });
         setCantidad(1);
@@ -150,7 +186,8 @@ const VentaEntradas = () => {
             if (texto.startsWith("Sobreventa")) {
                 await recargar();
                 setConfirmandoSobreventa(true);
-            } else {
+            } else if (!esCambioDePrecio(texto)) {
+                // El cambio de precio ya quedó avisado en vender()
                 setAviso({ tipo: "error", texto });
             }
         } finally {
@@ -159,7 +196,7 @@ const VentaEntradas = () => {
     };
 
     return (
-        <div className="flex flex-col gap-6 px-6">
+        <div className="flex flex-col gap-6 px-3 sm:px-6">
             <VentasPuertaDeLaJornada
                 datos={ventas}
                 onAnular={async (venta) => {
@@ -177,8 +214,8 @@ const VentaEntradas = () => {
                 {/* ── VENTA ───────────────────────────────────────────────── */}
                 <ContenedorDatos className="h-fit">
                     <Header titulo="Venta en puerta" />
-                    <div className="flex flex-col gap-6 p-6">
-                        <div className="flex items-center justify-between gap-4 rounded-2xl border border-blue-100 bg-blue-50 p-5">
+                    <div className="flex flex-col gap-6 p-3 sm:p-6">
+                        <div className="flex items-center justify-between gap-4 rounded-2xl border border-blue-100 bg-blue-50 p-4 sm:p-5">
                             <div>
                                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-500">Entrada</p>
                                 <p className="mt-1 text-xl font-bold text-slate-900">{boleteria.descripcion}</p>
@@ -223,7 +260,7 @@ const VentaEntradas = () => {
 
                                 <div role="radiogroup" aria-label="Medio de pago" className="flex flex-col gap-3">
                                     <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Medio de pago</p>
-                                    <div className="grid grid-cols-3 gap-3">
+                                    <div className="grid grid-cols-3 gap-2 sm:gap-3">
                                         {(Object.keys(iconoMedio) as MedioPagoBuffet[]).map((medio) => (
                                             <button
                                                 key={medio}
@@ -232,7 +269,7 @@ const VentaEntradas = () => {
                                                 aria-checked={medioPago === medio}
                                                 onClick={() => setMedioPago(medio)}
                                                 className={cn(
-                                                    "flex cursor-pointer items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium transition-colors",
+                                                    "flex cursor-pointer items-center justify-center gap-2 rounded-lg border px-2 py-2 text-sm sm:px-3 font-medium transition-colors",
                                                     medioPago === medio
                                                         ? "border-blue-500 bg-blue-50 text-blue-700"
                                                         : "border-slate-200 text-slate-600 hover:bg-slate-50",
@@ -245,7 +282,7 @@ const VentaEntradas = () => {
                                     </div>
                                 </div>
 
-                                <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 p-5">
+                                <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
                                     <span className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-500">Total</span>
                                     <span className="text-3xl font-bold tracking-tight text-slate-900">{formatPrecio(total)}</span>
                                 </div>

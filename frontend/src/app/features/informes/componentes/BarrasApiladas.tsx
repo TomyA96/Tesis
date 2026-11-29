@@ -28,22 +28,24 @@ const BarrasApiladas = ({ series, data, formato }: BarrasApiladasProps) => {
     return (
         <div>
             <Leyenda series={series} />
-            <div className="flex flex-col gap-3">
+            <div className="@container flex flex-col gap-3">
                 {data.map((fila) => {
                     const suma = total(fila);
                     return (
                         <div
                             key={fila.clave}
-                            className="grid grid-cols-[minmax(0,9rem)_1fr_6.5rem] items-center gap-3"
+                            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 @sm:grid-cols-[minmax(0,9rem)_1fr_6.5rem]"
                             title={`${fila.label}\n${series.map((s, i) => `${s.nombre}: ${formato(fila.valores[i])}`).join("\n")}`}
                         >
                             <p className="truncate text-sm font-medium text-slate-700">{fila.label}</p>
-                            <div className="flex h-3 gap-0.5" style={{ width: `${max === 0 ? 0 : (suma / max) * 100}%` }}>
-                                {series.map((serie, i) =>
-                                    fila.valores[i] > 0 ? (
-                                        <div key={serie.nombre} className="h-full last:rounded-r" style={{ flexGrow: fila.valores[i], backgroundColor: serie.color }} />
-                                    ) : null,
-                                )}
+                            <div className="order-last col-span-2 @sm:order-none @sm:col-span-1">
+                                <div className="flex h-3 gap-0.5" style={{ width: `${max === 0 ? 0 : (suma / max) * 100}%` }}>
+                                    {series.map((serie, i) =>
+                                        fila.valores[i] > 0 ? (
+                                            <div key={serie.nombre} className="h-full last:rounded-r" style={{ flexGrow: fila.valores[i], backgroundColor: serie.color }} />
+                                        ) : null,
+                                    )}
+                                </div>
                             </div>
                             <span className="text-right text-xs font-semibold tabular-nums text-slate-700">{formato(suma)}</span>
                         </div>

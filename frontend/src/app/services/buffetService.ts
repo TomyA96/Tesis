@@ -28,6 +28,8 @@ export interface VentaBuffet {
 
 // Las ventas de la jornada y los totales de las que valen (las anuladas no suman)
 export interface VentasDeJornada {
+    // true: vienen solo las del usuario (el administrador recibe las de todos)
+    soloPropias: boolean;
     ventas: VentaBuffet[];
     cantidad: number;
     total: string;
@@ -43,10 +45,13 @@ export function getVentasBuffet(idJornada: number) {
     return api.get<VentasDeJornada>(`/jornadas/${idJornada}/buffet/ventas`);
 }
 
-// Solo producto y cantidad: los precios y el total los pone el backend
+/*
+    Los precios los pone el backend. totalEsperado es lo que muestra la
+    pantalla: si algún precio cambió, el backend rechaza la venta.
+*/
 export function registrarVentaBuffet(
     idJornada: number,
-    venta: { medioPago: MedioPagoBuffet; items: { idProducto: number; cantidad: number }[] },
+    venta: { medioPago: MedioPagoBuffet; items: { idProducto: number; cantidad: number }[]; totalEsperado: number },
 ) {
     return api.post<VentaBuffet>(`/jornadas/${idJornada}/buffet/ventas`, venta);
 }

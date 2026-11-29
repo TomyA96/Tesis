@@ -20,7 +20,7 @@ const Paginacion = ({ pagina, porPagina, total, onCambiar }: PaginacionProps) =>
     const hasta = Math.min(pagina * porPagina, total);
 
     return (
-        <div className="flex items-center justify-between gap-4 border-t border-gray-100 px-6 py-3 text-sm text-gray-600">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-gray-100 px-4 py-3 sm:px-6 text-sm text-gray-600">
             <span>
                 Mostrando {desde}–{hasta} de {total}
             </span>

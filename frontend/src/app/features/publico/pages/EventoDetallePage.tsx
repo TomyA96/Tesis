@@ -11,7 +11,7 @@ import ContenedorDatos from "../../../ui/componentes/ContenedorDatos";
 import JornadaPublica from "../componentes/JornadaPublica";
 import TuCompra from "../componentes/TuCompra";
 import { RUTAS } from "../../../constantes/Rutas";
-import { MAX_POR_COMPRA, cantidadDeLineas, totalDeLineas, type LineaCompra } from "../compra";
+import { MAX_POR_JORNADA, cantidadDeLineas, totalDeLineas, type LineaCompra } from "../compra";
 
 /*
     Detalle público de un evento. En compu: a la izquierda la imagen y
@@ -44,7 +44,10 @@ const EventoDetallePage = () => {
 
     const cambiarCantidad = (idEntrada: number, cambio: number) =>
         setCantidades((prev) => {
-            const nueva = Math.min(MAX_POR_COMPRA, Math.max(0, (prev[idEntrada] ?? 0) + cambio));
+            // Lo ya elegido en los otros tipos de la misma jornada descuenta del tope
+            const jornada = evento?.jornadas.find((j) => j.entradas.some((e) => e.id === idEntrada));
+            const enOtras = (jornada?.entradas ?? []).reduce((suma, e) => suma + (e.id === idEntrada ? 0 : (prev[e.id] ?? 0)), 0);
+            const nueva = Math.min(MAX_POR_JORNADA - enOtras, Math.max(0, (prev[idEntrada] ?? 0) + cambio));
             return { ...prev, [idEntrada]: nueva };
         });
 

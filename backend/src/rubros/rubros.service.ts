@@ -3,7 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateRubroDto } from './dtos/create.rubro.dto';
 import { UpdateRubroDto } from './dtos/update.rubro.dto';
 import { mismoNombre } from '../utils/texto';
-import { bloquear } from '../utils/bloqueo';
+import { bloquear, bloquearFinanzas } from '../utils/bloqueo';
 import { Prisma } from '@prisma/client';
 import { describirCambios, detalleEdicion, registrarAuditoria, simple } from '../auditorias/registrar';
 
@@ -54,17 +54,17 @@ export class RubrosService {
     }
 
     async update(id: number, data: UpdateRubroDto) {
-        const rubro = await this.findOne(id);
-        if (!rubro) {
-            throw new NotFoundException('No existe el rubro que intentás editar');
-        }
-
-        // Pasar a Mixto siempre se puede (admite los dos tipos); a Ingreso o Gasto, depende de lo que ya tiene
-        if (data.tipo && data.tipo !== rubro.tipo && data.tipo !== 'Mixto') {
-            await this.validarCambioDeTipo(id, data.tipo);
-        }
-
         return this.prisma.$transaction(async (tx) => {
+            // Revisar y guardar van juntos: nadie cambia proveedores ni movimientos en el medio (ver utils/bloqueo.ts)
+            await bloquearFinanzas(tx);
+            const rubro = await tx.rubro.findUnique({ where: { id } });
+            if (!rubro) {
+                throw new NotFoundException('No existe el rubro que intentás editar');
+            }
+            // Pasar a Mixto siempre se puede (admite los dos tipos); a Ingreso o Gasto, depende de lo que ya tiene
+            if (data.tipo && data.tipo !== rubro.tipo && data.tipo !== 'Mixto') {
+                await this.validarCambioDeTipo(tx, id, data.tipo);
+            }
             if (data.nombre) {
                 await bloquear(tx, 'rubros');
                 await this.validarNombreDisponible(data.nombre, id, tx);
@@ -87,18 +87,15 @@ export class RubrosService {
         Gasto, no puede tener fuentes ni ingresos. Si no, quedarían datos que
         contradicen el tipo del rubro.
     */
-    private async validarCambioDeTipo(id: number, tipo: 'Ingreso' | 'Gasto') {
-        const [asociados, movimientos] = tipo === 'Ingreso'
-            ? await Promise.all([
-                this.prisma.proveedorRubro.findMany({ where: { idRubro: id }, select: { proveedor: { select: { nombre: true } } } })
-                    .then((filas) => filas.map((f) => f.proveedor.nombre)),
-                this.prisma.movimientoFinanciero.count({ where: { idRubro: id, tipoMovimiento: 'Gasto' } }),
-            ])
-            : await Promise.all([
-                this.prisma.fuenteIngresoRubro.findMany({ where: { idRubro: id }, select: { fuente: { select: { nombre: true } } } })
-                    .then((filas) => filas.map((f) => f.fuente.nombre)),
-                this.prisma.movimientoFinanciero.count({ where: { idRubro: id, tipoMovimiento: 'Ingreso' } }),
-            ]);
+    private async validarCambioDeTipo(db: Prisma.TransactionClient, id: number, tipo: 'Ingreso' | 'Gasto') {
+        const asociados = tipo === 'Ingreso'
+            ? (await db.proveedorRubro.findMany({ where: { idRubro: id }, select: { proveedor: { select: { nombre: true } } } }))
+                .map((f) => f.proveedor.nombre)
+            : (await db.fuenteIngresoRubro.findMany({ where: { idRubro: id }, select: { fuente: { select: { nombre: true } } } }))
+                .map((f) => f.fuente.nombre);
+        const movimientos = await db.movimientoFinanciero.count({
+            where: { idRubro: id, tipoMovimiento: tipo === 'Ingreso' ? 'Gasto' : 'Ingreso' },
+        });
 
         const problemas: string[] = [];
         if (asociados.length > 0) {
@@ -116,32 +113,29 @@ export class RubrosService {
     }
 
     async remove(id: number) {
-        const rubro = await this.findOne(id);
-        if (!rubro) {
-            throw new NotFoundException('No existe el rubro que intentás eliminar');
-        }
-
-        /*
-            Borrado físico, pero solo si el rubro está "libre": si ya se usó para
-            registrar plata o tiene proveedores colgando, borrarlo rompería esos
-            registros (o directamente explotaría por la FK).
-        */
-        const movimientos = await this.prisma.movimientoFinanciero.count({ where: { idRubro: id } });
-        if (movimientos !== 0) {
-            throw new ConflictException('No se puede eliminar: el rubro tiene movimientos financieros registrados');
-        }
-
-        const proveedores = await this.prisma.proveedorRubro.count({ where: { idRubro: id } });
-        if (proveedores !== 0) {
-            throw new ConflictException('No se puede eliminar: el rubro tiene proveedores asociados');
-        }
-
-        const fuentes = await this.prisma.fuenteIngresoRubro.count({ where: { idRubro: id } });
-        if (fuentes !== 0) {
-            throw new ConflictException('No se puede eliminar: el rubro tiene fuentes de ingreso asociadas');
-        }
-
         return this.prisma.$transaction(async (tx) => {
+            // Si dos lo borran a la vez, el segundo espera y ya no lo encuentra
+            await bloquearFinanzas(tx);
+            const rubro = await tx.rubro.findUnique({ where: { id } });
+            if (!rubro) {
+                throw new NotFoundException('No existe el rubro que intentás eliminar');
+            }
+
+            /*
+                Borrado físico, pero solo si el rubro está "libre": si ya se usó para
+                registrar plata o tiene proveedores colgando, borrarlo rompería esos
+                registros (o directamente explotaría por la FK).
+            */
+            if ((await tx.movimientoFinanciero.count({ where: { idRubro: id } })) !== 0) {
+                throw new ConflictException('No se puede eliminar: el rubro tiene movimientos financieros registrados');
+            }
+            if ((await tx.proveedorRubro.count({ where: { idRubro: id } })) !== 0) {
+                throw new ConflictException('No se puede eliminar: el rubro tiene proveedores asociados');
+            }
+            if ((await tx.fuenteIngresoRubro.count({ where: { idRubro: id } })) !== 0) {
+                throw new ConflictException('No se puede eliminar: el rubro tiene fuentes de ingreso asociadas');
+            }
+
             const eliminado = await tx.rubro.delete({ where: { id } });
             await registrarAuditoria(tx, { codigo: 'rubros.eliminar', descripcion: `Eliminó el rubro "${rubro.nombre}"`, tabla: 'Rubros', idRegistro: id });
             return eliminado;

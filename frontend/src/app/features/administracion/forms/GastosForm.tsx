@@ -107,7 +107,7 @@ const GastosForm = ({ idEvento, rubros, proveedores, registro, onSaved, onCancel
     };
 
     return (
-        <Formulario className="min-w-[400px]" onSubmit={onSubmit}>
+        <Formulario className="min-w-[min(400px,calc(100vw-4rem))]" onSubmit={onSubmit}>
             <Select label="Rubro" name="idRubro"
                 opciones={opcionesRubros}
                 value={datos.idRubro}

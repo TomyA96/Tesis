@@ -71,9 +71,20 @@ export interface EventoResumen {
     contribucion: number;
 }
 
+// Plata que figura en lo recaudado pero todavía no es segura o no está en la caja (no cambia ningún total)
+export interface AvisosDeDinero {
+    pendienteDevolver: {
+        solicitudes: { cantidad: number; monto: number };
+        // De jornadas canceladas, sin solicitud cargada todavía
+        sinSolicitud: { cantidad: number; monto: number };
+    };
+    // Lo vendido que los locales todavía no entregaron
+    deudaLocales: number;
+}
+
 export interface ResumenAnual {
     anio: number;
-    totales: {
+    totales: AvisosDeDinero & {
         recaudado: number;
         entradas: number;
         buffet: number;
@@ -113,7 +124,19 @@ export interface InformeJornada {
         recaudado: number;
         // canal: "Online", el nombre del local que la rindió, o "Venta en puerta"
         canales: { canal: string; tipo: CanalVenta; cantidad: number; monto: number }[];
-        lotes: { id: number; descripcion: string; esFisica: boolean; esBoleteria: boolean; precio: number; emitidas: number; vendidas: number; recaudado: number }[];
+        lotes: {
+            id: number;
+            descripcion: string;
+            esFisica: boolean;
+            esBoleteria: boolean;
+            // El precio actual del lote
+            precio: number;
+            // El menor y el mayor precio de lo vendido; null si no se vendió ninguna
+            precioCobrado: { desde: number; hasta: number } | null;
+            emitidas: number;
+            vendidas: number;
+            recaudado: number;
+        }[];
         pendienteRendir: { tickets: number; monto: number };
     };
     buffet: {
@@ -149,7 +172,7 @@ export interface InformeEvento {
     };
     jornadas: InformeJornada[];
     // Del evento completo: los gastos, los otros ingresos y las rendiciones no se cargan por jornada
-    finanzas: {
+    finanzas: AvisosDeDinero & {
         entradas: number;
         buffet: number;
         otrosIngresos: number;

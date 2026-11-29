@@ -3,6 +3,7 @@ import Select from "../../../ui/componentes/Select";
 import Btn from "../../../ui/componentes/Btn";
 import ContenedorFiltros from "../../../ui/componentes/ContenedorFiltros";
 import { opcionesTipoRubro, type Rubro, type TipoRubro } from "../../../services/rubrosService";
+import { contiene } from "../../../utils/texto";
 
 /*
     El componente solo dibuja los controles: el estado de los filtros vive en la
@@ -18,10 +19,8 @@ export type FiltrosRubros = {
 export const filtrosRubrosVacios: FiltrosRubros = { texto: "", tipo: "" };
 
 export const aplicarFiltrosRubros = (rubros: Rubro[], filtros: FiltrosRubros) => {
-    const texto = filtros.texto.trim().toLowerCase();
-
     return rubros.filter((rubro) => {
-        const coincideTexto = rubro.nombre.toLowerCase().includes(texto);
+        const coincideTexto = contiene(rubro.nombre, filtros.texto);
         const coincideTipo = filtros.tipo === "" || rubro.tipo === filtros.tipo;
         return coincideTexto && coincideTipo;
     });
