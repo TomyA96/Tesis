@@ -57,5 +57,24 @@ export const proxiesDeConfianza = (): number => {
     return cantidad;
 };
 
+/*
+    Cuántas conexiones a la base puede usar el backend a la vez (DB_CONEXIONES
+    del .env). Si no está, 30. El valor depende del hosting: tiene que quedar
+    bastante por debajo del máximo que admite la base ("SHOW max_connections"),
+    contando cada copia del backend que esté andando y las herramientas que
+    también se conecten. Si es demasiado alto, la base rechaza conexiones.
+*/
+const CONEXIONES_POR_DEFECTO = 30;
+
+export const conexionesDeBase = (): number => {
+    const valor = process.env.DB_CONEXIONES?.trim();
+    if (!valor) return CONEXIONES_POR_DEFECTO;
+    const cantidad = Number(valor);
+    if (!Number.isInteger(cantidad) || cantidad < 1) {
+        throw new Error(`DB_CONEXIONES tiene que ser un número entero de 1 o más (por ejemplo 20), no "${valor}"`);
+    }
+    return cantidad;
+};
+
 // Cuánto dura una sesión (JWT_EXPIRES_IN del .env, por ejemplo "8h" o "30m"). Si no está, 8 horas
 export const jwtDuracion = () => (process.env.JWT_EXPIRES_IN?.trim() || '8h') as JwtSignOptions['expiresIn'];

@@ -1,9 +1,8 @@
 import {Injectable, OnModuleInit} from '@nestjs/common';
 import {PrismaPg} from '@prisma/adapter-pg';
 import {PrismaClient} from '@prisma/client';
+import { conexionesDeBase } from '../utils/configuracion';
 
-// Conexiones a la base que puede usar el backend a la vez (de fábrica son 10; PostgreSQL admite 100 en total)
-const CONEXIONES = 30;
 // Cuánto espera una operación a que se libere una conexión antes de avisar que hay mucha demanda (de fábrica, 2 segundos)
 const ESPERA_DE_CONEXION_MS = 8000;
 
@@ -12,7 +11,8 @@ export class PrismaService extends PrismaClient implements OnModuleInit {
     constructor() {
         const adapter = new PrismaPg({
             connectionString: process.env.DATABASE_URL,
-            max: CONEXIONES,
+            // Cuántas a la vez (de fábrica son 10): se ajusta con DB_CONEXIONES en el .env
+            max: conexionesDeBase(),
         });
         super({
             adapter,
