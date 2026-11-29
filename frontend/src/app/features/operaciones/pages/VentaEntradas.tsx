@@ -56,7 +56,7 @@ const VentaEntradas = () => {
     const jornada = useOutletContext<Jornada>();
     const { puede } = useAuth();
     // Para configurar la boletería hay que abrir el evento y poder crear entradas
-    const puedeConfigurar = puede("eventos.ver") && puede("entradas.crear");
+    const puedeConfigurar = puede("eventos.ver") && puede("entradas.ver") && puede("entradas.crear");
 
     const [estado, setEstado] = useState<EstadoBoleteria | null>(null);
     const [ventas, setVentas] = useState<VentasPuerta | null>(null);

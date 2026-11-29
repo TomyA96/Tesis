@@ -21,12 +21,13 @@ import {
 import { getRubros, type Rubro } from "../../../services/rubrosService";
 import SiPuede from "../../../ui/navegacion/SiPuede";
 import { useAuth } from "../../../context/AuthContext";
+import { puedeLeer } from "../../../utils/lecturas";
 
 type ModalFuentes = "crearFuente" | "editarFuente" | "eliminarFuente" | null;
 
 const FuentesIngresoPage = () => {
     const { puede } = useAuth();
-    const veRubros = puede("rubros.ver");
+    const veRubros = puedeLeer(puede, "rubros");
     const [fuentes, setFuentes] = useState<FuenteIngreso[]>([]);
     const [rubros, setRubros] = useState<Rubro[]>([]);
     const [fuenteSeleccionada, setFuenteSeleccionada] = useState<FuenteIngreso | null>(null);
@@ -68,7 +69,7 @@ const FuentesIngresoPage = () => {
                 icono={<PencilLine />}
                 seccion="Administración"
                 titulo="Fuentes de ingreso"
-                acciones={<SiPuede permiso={["fuentes.crear", "rubros.ver"]}><Btn onClick={() => setActivarModal("crearFuente")}>+ Agregar Fuente</Btn></SiPuede>}
+                acciones={<SiPuede permiso="fuentes.crear"><Btn onClick={() => setActivarModal("crearFuente")}>+ Agregar Fuente</Btn></SiPuede>}
             />
             <ContenedorDatos>
 
@@ -81,9 +82,9 @@ const FuentesIngresoPage = () => {
                 <GenericTable<FuenteIngreso>
                     columns={columnasFuentesIngreso}
                     data={fuentesFiltradas}
-                    actions={!(puede("fuentes.editar") && veRubros) && !puede("fuentes.eliminar") ? undefined : (row) => (
+                    actions={!puede("fuentes.editar") && !puede("fuentes.eliminar") ? undefined : (row) => (
                         <div className="grid grid-cols-2 gap-2">
-                            <SiPuede permiso={["fuentes.editar", "rubros.ver"]}>
+                            <SiPuede permiso="fuentes.editar">
                                 <Btn
                                     size="sm"
                                     variant="outline"

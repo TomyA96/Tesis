@@ -49,9 +49,7 @@ const AccionesCardEvento = ({ idEvento, finDelEvento, rubros, proveedores, fuent
     const vencida = cargaRapidaVencida(finDelEvento);
     const cerradas = !esAdministrador && cuentasCerradas(finDelEvento);
     // Solo se le explica a quien vería alguno de los dos botones
-    const registra =
-        ["gastos.crear", "rubros.ver", "proveedores.ver"].every(puede) ||
-        ["ingresos.crear", "rubros.ver", "fuentes.ver"].every(puede);
+    const registra = puede("gastos.crear") || puede("ingresos.crear");
     // Dentro de "Administrar Evento" los botones de carga están junto a cada tabla
     const registraAdentro =
         ["gastos.ver", "gastos.crear"].every(puede) || ["ingresos.ver", "ingresos.crear"].every(puede);
@@ -71,12 +69,12 @@ const AccionesCardEvento = ({ idEvento, finDelEvento, rubros, proveedores, fuent
                 </p>
             )}
             {!vencida && <div className="flex gap-2">
-                <SiPuede permiso={["gastos.crear", "rubros.ver", "proveedores.ver"]}>
+                <SiPuede permiso="gastos.crear">
                     <Btn variant="outline" size="sm" className="flex-1" onClick={() => abrirModal("nuevoGasto")}>
                         Registrar Gasto
                     </Btn>
                 </SiPuede>
-                <SiPuede permiso={["ingresos.crear", "rubros.ver", "fuentes.ver"]}>
+                <SiPuede permiso="ingresos.crear">
                     <Btn variant="outline" size="sm" className="flex-1" onClick={() => abrirModal("nuevoIngreso")}>
                         Registrar Ingreso
                     </Btn>

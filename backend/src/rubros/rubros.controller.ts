@@ -4,7 +4,8 @@ import { CreateRubroDto } from './dtos/create.rubro.dto';
 import { UpdateRubroDto } from './dtos/update.rubro.dto';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
-import { Permisos } from '../auth/decorators/permisos.decorator';
+import { AlgunPermiso, Permisos } from '../auth/decorators/permisos.decorator';
+import { quienPuedeLeer } from '../auth/decorators/lecturas';
 import { ParseIdPipe } from '../utils/parse-id.pipe';
 
 @UseGuards(AuthGuard, PermissionsGuard)
@@ -12,7 +13,8 @@ import { ParseIdPipe } from '../utils/parse-id.pipe';
 export class RubrosController {
     constructor(private rubrosService: RubrosService) {}
 
-    @Permisos('rubros.ver')
+    // También la piden los formularios que la usan (ver lecturas.ts)
+    @AlgunPermiso(...quienPuedeLeer('rubros'))
     @Get()
     findAll() {
         return this.rubrosService.findAll()

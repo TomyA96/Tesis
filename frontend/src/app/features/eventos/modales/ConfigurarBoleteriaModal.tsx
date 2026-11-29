@@ -14,6 +14,7 @@ import type { Jornada } from "../../../services/jornadasService";
 import { coloresEstadoEvento } from "../eventos.columns";
 import { fechaCortaConDia } from "../../../utils/zonaHoraria";
 import { formatPrecio } from "../../../utils/formatoPrecio";
+import SiPuede from "../../../ui/navegacion/SiPuede";
 
 type ConfigurarBoleteriaModalProps = {
     isOpen: boolean;
@@ -182,29 +183,33 @@ const ConfigurarBoleteriaModal = ({ isOpen, jornadas, titulos, boleterias, onGua
                                                     {actual.vendidos > 0 && ` · ${actual.vendidos} vendidas`}
                                                     {!actual.habilitada && <strong className="text-amber-700"> · pausada</strong>}
                                                 </span>
-                                                <button
-                                                    type="button"
-                                                    disabled={guardando}
-                                                    className="cursor-pointer text-blue-600 hover:underline disabled:opacity-50"
-                                                    onClick={() =>
-                                                        ejecutar(
-                                                            () => (actual.habilitada ? deshabilitarEntrada(actual.id) : habilitarEntrada(actual.id)),
-                                                            "No se pudo cambiar la boletería",
-                                                        )
-                                                    }
-                                                >
-                                                    {actual.habilitada ? "Pausar" : "Reanudar"}
-                                                </button>
-                                                {sePuedeQuitar && (
+                                                <SiPuede permiso="entradas.editar">
                                                     <button
                                                         type="button"
                                                         disabled={guardando}
-                                                        className="cursor-pointer text-red-600 hover:underline disabled:opacity-50"
-                                                        onClick={() => ejecutar(() => deleteEntrada(actual.id), "No se pudo quitar la boletería")}
+                                                        className="cursor-pointer text-blue-600 hover:underline disabled:opacity-50"
+                                                        onClick={() =>
+                                                            ejecutar(
+                                                                () => (actual.habilitada ? deshabilitarEntrada(actual.id) : habilitarEntrada(actual.id)),
+                                                                "No se pudo cambiar la boletería",
+                                                            )
+                                                        }
                                                     >
-                                                        Quitar
+                                                        {actual.habilitada ? "Pausar" : "Reanudar"}
                                                     </button>
-                                                )}
+                                                </SiPuede>
+                                                <SiPuede permiso="entradas.eliminar">
+                                                    {sePuedeQuitar && (
+                                                        <button
+                                                            type="button"
+                                                            disabled={guardando}
+                                                            className="cursor-pointer text-red-600 hover:underline disabled:opacity-50"
+                                                            onClick={() => ejecutar(() => deleteEntrada(actual.id), "No se pudo quitar la boletería")}
+                                                        >
+                                                            Quitar
+                                                        </button>
+                                                    )}
+                                                </SiPuede>
                                             </>
                                         ) : (
                                             <span className="text-slate-400">Sin boletería</span>

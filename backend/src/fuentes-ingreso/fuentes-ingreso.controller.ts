@@ -4,7 +4,8 @@ import { CreateFuenteDto } from './dtos/create.fuente.dto';
 import { UpdateFuenteDto } from './dtos/update.fuente.dto';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
-import { Permisos } from '../auth/decorators/permisos.decorator';
+import { AlgunPermiso, Permisos } from '../auth/decorators/permisos.decorator';
+import { quienPuedeLeer } from '../auth/decorators/lecturas';
 import { ParseIdPipe } from '../utils/parse-id.pipe';
 
 @UseGuards(AuthGuard, PermissionsGuard)
@@ -12,7 +13,8 @@ import { ParseIdPipe } from '../utils/parse-id.pipe';
 export class FuentesIngresoController {
     constructor(private fuentesIngresoService: FuentesIngresoService) {}
 
-    @Permisos('fuentes.ver')
+    // También la piden los formularios que la usan (ver lecturas.ts)
+    @AlgunPermiso(...quienPuedeLeer('fuentes'))
     @Get()
     findAll() {
         return this.fuentesIngresoService.findAll()

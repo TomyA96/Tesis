@@ -87,9 +87,6 @@ const permisos = [
     { codigo: 'productos.eliminar', descripcion: 'Eliminar productos' },
     { codigo: 'productos.asignar', descripcion: 'Armar la lista de productos' },
 
-    // Administración
-    { codigo: 'administracion.ver', descripcion: 'Ver el panel de administración' },
-
     // Ingresos
     { codigo: 'ingresos.ver', descripcion: 'Ver ingresos de un evento' },
     { codigo: 'ingresos.crear', descripcion: 'Registrar ingresos' },
@@ -110,8 +107,7 @@ const permisos = [
     { codigo: 'buffet.vender', descripcion: 'Registrar ventas en el buffet' },
 
     // Accesos
-    { codigo: 'accesos.registrar', descripcion: 'Escanear QR y registrar el ingreso al evento' },
-    { codigo: 'accesos.ver', descripcion: 'Consultar los ingresos registrados' },
+    { codigo: 'accesos.registrar', descripcion: 'Escanear QR, registrar el ingreso al evento y ver los ingresos' },
 
     // Auditoría (solo consulta: los registros los crea el sistema)
     { codigo: 'auditorias.ver', descripcion: 'Consultar el registro de auditoría' },
@@ -168,6 +164,8 @@ async function seedAdministrador() {
 const PERMISOS_RETIRADOS = [
     'informes.exportar', // exportar informes: próxima versión
     'reembolsos.solicitar', // la devolución la pide el comprador, no un usuario del sistema
+    'administracion.ver', // ninguna pantalla lo pedía: a Administración se entra con los permisos de lo que hay adentro
+    'accesos.ver', // quedó dentro de accesos.registrar: solo no habilitaba ninguna pantalla
 ];
 
 async function quitarPermisosRetirados() {

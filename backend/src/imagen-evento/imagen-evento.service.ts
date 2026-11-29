@@ -1,4 +1,6 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { permisosDelUsuario } from '../usuarios/utils/delegacion';
 import { PrismaService } from '../prisma/prisma.service';
 import { join } from 'path';
 import { mkdir, unlink, writeFile } from 'fs/promises';
@@ -27,7 +29,7 @@ export class ImagenEventoService {
         El nombre y la extensión los pone el sistema: del archivo recibido no
         se usa más que el contenido.
     */
-    async subirImagen(idEvento: number, contenido: Buffer | undefined) {
+    async subirImagen(idEvento: number, contenido: Buffer | undefined, idUsuario: number) {
         if (!contenido) {
             throw new BadRequestException('Elegí una imagen para subir');
         }
@@ -42,6 +44,7 @@ export class ImagenEventoService {
         if (evento.estado === 'Finalizado'){
             throw new ConflictException('No se puede asociar una imagen a un evento que ya concluyo')
         }
+        await this.validarQuienSube(this.prisma, evento, idUsuario);
 
         const url = `${CARPETA}/${randomUUID()}.${extension}`;
         await mkdir(join(process.cwd(), CARPETA), { recursive: true });
@@ -59,6 +62,7 @@ export class ImagenEventoService {
                 if (actual.estado === 'Finalizado') {
                     throw new ConflictException('No se puede asociar una imagen a un evento que ya concluyo')
                 }
+                await this.validarQuienSube(tx, actual, idUsuario);
                 const anteriores = await tx.imagenEvento.findMany({ where: { idEvento } });
                 const nueva = await tx.imagenEvento.create({ data: { idEvento, url } });
                 await tx.imagenEvento.deleteMany({ where: { id: { in: anteriores.map((a) => a.id) } } });
@@ -74,6 +78,18 @@ export class ImagenEventoService {
             await this.borrarArchivo(anterior.url);
         }
         return resultado.nueva;
+    }
+
+    /*
+        Cambiar imágenes es editar el evento. Quien solo tiene "eventos.crear"
+        puede ponerle la primera a un evento en borrador (el que acaba de
+        armar), pero no reemplazar la de otro ni tocar uno publicado.
+    */
+    private async validarQuienSube(db: Prisma.TransactionClient, evento: { id: number; estado: string }, idUsuario: number) {
+        if ((await permisosDelUsuario(db, idUsuario)).has('eventos.editar')) return;
+        if (evento.estado !== 'Borrador' || (await db.imagenEvento.count({ where: { idEvento: evento.id } })) > 0) {
+            throw new ForbiddenException('Para cambiar la imagen de este evento hace falta el permiso para editar eventos');
+        }
     }
 
     /*

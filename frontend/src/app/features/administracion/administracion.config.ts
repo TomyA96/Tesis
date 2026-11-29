@@ -7,7 +7,8 @@ import { ZONA_ARGENTINA } from "../../utils/zonaHoraria";
     - "Administrar Evento", para revisar y corregir lo cargado y armar la lista
       de productos: hay que poder VER algo de lo que está adentro.
     Los usan las rutas, el menú y las tarjetas del inicio, para que coincidan.
-    Siempre se piden además junto con "eventos.ver".
+    No hace falta "eventos.ver": estos permisos ya incluyen consultar los
+    eventos (ver utils/lecturas.ts).
 */
 
 // Con al menos uno se puede abrir la pantalla de un evento ("Administrar Evento")

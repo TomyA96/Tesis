@@ -91,7 +91,7 @@ const AppRoutes = () => {
                         <Route path=":idEvento/tickets" element={<RequierePermiso permiso={["eventos.ver", "entradas.ver", "tickets.ver"]}><TicketsPage /></RequierePermiso>} />
                         <Route path=":idEvento/rendiciones" element={<RequierePermiso permiso={["eventos.ver", "rendiciones.ver"]}><RendicionesPage /></RequierePermiso>} />
                         <Route path=":idEvento/reembolsos" element={<RequierePermiso permiso="reembolsos.aprobar"><ReembolsosPage /></RequierePermiso>} />
-                        <Route path=":idEvento/administracion" element={<RequierePermiso permiso="eventos.ver" alguno={PERMISOS_ADMINISTRAR_EVENTO}><AdministrarEventoPage /></RequierePermiso>} />
+                        <Route path=":idEvento/administracion" element={<RequierePermiso alguno={PERMISOS_ADMINISTRAR_EVENTO}><AdministrarEventoPage /></RequierePermiso>} />
                         {/* El layout carga el informe una vez y se lo pasa a las cuatro pestañas */}
                         <Route path=":idEvento/informes" element={<RequierePermiso permiso="informes.ver"><InformeEventoLayout /></RequierePermiso>}>
                             <Route index element={<InformeGeneralEventoPage />} />
@@ -101,7 +101,7 @@ const AppRoutes = () => {
                         </Route>
                     </Route>
                         <Route path="administracion">
-                        <Route index element={<RequierePermiso permiso="eventos.ver" alguno={PERMISOS_DEL_INICIO}><AdministracionHomePage /></RequierePermiso>} />
+                        <Route index element={<RequierePermiso alguno={PERMISOS_DEL_INICIO}><AdministracionHomePage /></RequierePermiso>} />
                         <Route path="productos" element={<RequierePermiso permiso="productos.ver"><ProductosPage /></RequierePermiso>} />
                         <Route path="proveedores" element={<RequierePermiso permiso="proveedores.ver"><ProveedoresPage /></RequierePermiso>} />
                         <Route path="fuentes-ingreso" element={<RequierePermiso permiso="fuentes.ver"><FuentesIngresoPage /></RequierePermiso>} />

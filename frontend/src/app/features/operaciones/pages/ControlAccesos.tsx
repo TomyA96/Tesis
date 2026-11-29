@@ -13,8 +13,6 @@ import {
     type Acceso,
     type ResumenAccesos,
 } from "../../../services/accesosService";
-import { useAuth } from "../../../context/AuthContext";
-import SiPuede from "../../../ui/navegacion/SiPuede";
 
 // Cuánto queda a la vista el resultado de una lectura antes de limpiarse para la siguiente
 const SEGUNDOS_RESULTADO = 4;
@@ -67,12 +65,7 @@ const ControlAccesos = () => {
     const ocupado = useRef(false);
     const libreDesde = useRef(0);
     const ultimaLectura = useRef({ codigo: "", vistoEn: 0 });
-    // El conteo y la lista de ingresos piden accesos.ver; escanear, solo accesos.registrar
-    const { puede } = useAuth();
-    const veAccesos = puede("accesos.ver");
-
     const recargar = useCallback(async () => {
-        if (!veAccesos) return;
         try {
             const [nuevoResumen, nuevosAccesos] = await Promise.all([getResumenAccesos(id), getAccesos(id)]);
             setResumen(nuevoResumen);
@@ -81,7 +74,7 @@ const ControlAccesos = () => {
         } catch (err) {
             setError(err instanceof Error ? err.message : "No se pudieron cargar los ingresos");
         }
-    }, [id, veAccesos]);
+    }, [id]);
 
     /*
         Además de recargar después de cada lectura, se refresca solo cada
@@ -200,40 +193,38 @@ const ControlAccesos = () => {
             </ContenedorDatos>
 
             {/* ── CONTADOR Y ÚLTIMOS INGRESOS ─────────────────────────────── */}
-            <SiPuede permiso="accesos.ver">
-                <ContenedorDatos className="gap-0">
-                    <div className="flex flex-col gap-2 border-b border-gray-100 p-5">
-                        <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">Ingresaron</span>
-                        <div className="flex items-baseline gap-2">
-                            <span className="text-3xl font-bold tabular-nums text-gray-900">{resumen?.ingresaron ?? "—"}</span>
-                            {resumen && <span className="text-sm text-gray-500">de {resumen.capacidad} de capacidad</span>}
-                        </div>
-                        <div className="h-2 overflow-hidden rounded-full bg-gray-100">
-                            <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${porcentaje}%` }} />
-                        </div>
+            <ContenedorDatos className="gap-0">
+                <div className="flex flex-col gap-2 border-b border-gray-100 p-5">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">Ingresaron</span>
+                    <div className="flex items-baseline gap-2">
+                        <span className="text-3xl font-bold tabular-nums text-gray-900">{resumen?.ingresaron ?? "—"}</span>
+                        {resumen && <span className="text-sm text-gray-500">de {resumen.capacidad} de capacidad</span>}
                     </div>
+                    <div className="h-2 overflow-hidden rounded-full bg-gray-100">
+                        <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${porcentaje}%` }} />
+                    </div>
+                </div>
 
-                    <div className="flex flex-col p-5">
-                        <span className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-400">Últimos ingresos</span>
-                        {ultimos.length === 0 ? (
-                            <p className="py-4 text-sm text-gray-400">Todavía no ingresó nadie.</p>
-                        ) : (
-                            <ul className="flex max-h-96 flex-col divide-y divide-gray-100 overflow-y-auto text-sm">
-                                {ultimos.map((acceso) => (
-                                    <li key={acceso.id} className="flex items-center justify-between gap-3 py-2">
-                                        <span className="text-gray-800">
-                                            {acceso.ticket.entrada.descripcion} · N° {acceso.ticket.numero}
-                                        </span>
-                                        <span className="shrink-0 text-xs text-gray-500" title={`Registró ${acceso.usuario.nombre}`}>
-                                            {horaArgentina(acceso.fechaHora)}
-                                        </span>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-                    </div>
-                </ContenedorDatos>
-            </SiPuede>
+                <div className="flex flex-col p-5">
+                    <span className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-400">Últimos ingresos</span>
+                    {ultimos.length === 0 ? (
+                        <p className="py-4 text-sm text-gray-400">Todavía no ingresó nadie.</p>
+                    ) : (
+                        <ul className="flex max-h-96 flex-col divide-y divide-gray-100 overflow-y-auto text-sm">
+                            {ultimos.map((acceso) => (
+                                <li key={acceso.id} className="flex items-center justify-between gap-3 py-2">
+                                    <span className="text-gray-800">
+                                        {acceso.ticket.entrada.descripcion} · N° {acceso.ticket.numero}
+                                    </span>
+                                    <span className="shrink-0 text-xs text-gray-500" title={`Registró ${acceso.usuario.nombre}`}>
+                                        {horaArgentina(acceso.fechaHora)}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
+                </div>
+            </ContenedorDatos>
         </div>
     );
 };

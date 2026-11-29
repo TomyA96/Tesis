@@ -17,14 +17,14 @@ import { ParseIdPipe } from '../utils/parse-id.pipe';
 export class AccesosController {
     constructor(private accesosService: AccesosService) {}
 
-    @Permisos('accesos.ver')
+    @Permisos('accesos.registrar')
     @Get()
     findByJornada(@Param('idJornada', ParseIdPipe) idJornada: number) {
         return this.accesosService.findByJornada(idJornada);
     }
 
     // Cuántos entraron, para el contador de la pantalla de la puerta
-    @Permisos('accesos.ver')
+    @Permisos('accesos.registrar')
     @Get('resumen')
     resumen(@Param('idJornada', ParseIdPipe) idJornada: number) {
         return this.accesosService.resumen(idJornada);

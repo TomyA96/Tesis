@@ -5,6 +5,7 @@ import { AuthGuard } from '../auth/guards/auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { CreateEventoDto } from './dtos/create.evento.dto';
 import { AlgunPermiso, PERMISOS_PARA_VER_JORNADAS, Permisos } from '../auth/decorators/permisos.decorator';
+import { quienPuedeLeer } from '../auth/decorators/lecturas';
 import { UpdateEventoDto } from './dtos/update.evento.dto';
 import { CreateJornadaDto } from '../jornadas/dtos/create.jornada.dto';
 import { CreateJornadasLoteDto } from '../jornadas/dtos/create.jornadas-lote.dto';
@@ -23,8 +24,8 @@ export class EventosController {
         return this.eventosService.findAll();
     }
 
-    // La pide también Operaciones (ver PERMISOS_PARA_VER_JORNADAS)
-    @AlgunPermiso(...PERMISOS_PARA_VER_JORNADAS)
+    // La piden también Operaciones (ver PERMISOS_PARA_VER_JORNADAS) y Administración (ver lecturas.ts)
+    @AlgunPermiso(...PERMISOS_PARA_VER_JORNADAS, ...quienPuedeLeer('eventos'))
     @Get('publicados')
     findAllPublicados() {
         return this.eventosService.findAllPublicados();
@@ -37,7 +38,8 @@ export class EventosController {
         return this.eventosService.pendientesDeCierre();
     }
 
-    @Permisos('eventos.ver')
+    // También "Administrar Evento" (ver lecturas.ts)
+    @AlgunPermiso(...quienPuedeLeer('eventos'))
     @Get(':id')
     async findOne(@Param('id', ParseIdPipe) id: number) {
         const evento = await this.eventosService.findOne(id);

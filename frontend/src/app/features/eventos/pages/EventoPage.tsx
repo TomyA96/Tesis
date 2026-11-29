@@ -277,7 +277,7 @@ const EventoPage = () => {
                                         + Lote de entradas
                                     </Btn>
                                 </SiPuede>
-                                <SiPuede permiso="entradas.crear">
+                                <SiPuede permiso={["entradas.crear", "entradas.ver"]}>
                                     <Btn variant="outline" size="sm" onClick={() => setModal("boleteria")}>
                                         Configurar boletería
                                     </Btn>

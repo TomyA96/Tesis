@@ -16,6 +16,7 @@ import { getEntradasDeEvento, type Entrada } from "../../../services/entradasSer
 import { getPuntosVenta, type PuntoVenta } from "../../../services/puntosVentaService";
 import { descargarComprobante, getEntregas, type Entrega } from "../../../services/entregasService";
 import { useAuth } from "../../../context/AuthContext";
+import { puedeLeer } from "../../../utils/lecturas";
 import SiPuede from "../../../ui/navegacion/SiPuede";
 
 /*
@@ -37,9 +38,9 @@ const TicketsPage = () => {
     const [entregas, setEntregas] = useState<Entrega[]>([]);
     const [error, setError] = useState("");
     const { puede } = useAuth();
-    // Para entregar hace falta elegir el local: sin puntosVenta.ver no hay lista de dónde elegir
-    const vePuntos = puede("puntosVenta.ver");
-    const puedeEntregar = puede("tickets.asignar") && vePuntos;
+    // Quien puede asignar tickets también puede consultar los locales (ver utils/lecturas.ts)
+    const vePuntos = puedeLeer(puede, "puntosVenta");
+    const puedeEntregar = puede("tickets.asignar");
 
     const cargar = useCallback(async (id: number) => {
         const [eventoBuscado, lotesBuscados, entregasBuscadas] = await Promise.all([

@@ -44,7 +44,7 @@ export const useSecciones = () => {
         // La pantalla principal son los eventos, para registrar o administrar (ver administracion.config)
         administracion: armar(
             RUTAS.administracion.inicio,
-            puede("eventos.ver") && PERMISOS_DEL_INICIO.some(puede),
+            PERMISOS_DEL_INICIO.some(puede),
             [
                 { label: "Productos", href: RUTAS.administracion.productos, permitida: puede("productos.ver") },
                 { label: "Proveedores", href: RUTAS.administracion.proveedores, permitida: puede("proveedores.ver") },

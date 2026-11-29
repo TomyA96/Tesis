@@ -4,7 +4,8 @@ import { CreatePuntoVentaDto } from './dtos/create.punto-venta.dto';
 import { UpdatePuntoVentaDto } from './dtos/update.punto-venta.dto';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
-import { Permisos } from '../auth/decorators/permisos.decorator';
+import { AlgunPermiso, Permisos } from '../auth/decorators/permisos.decorator';
+import { quienPuedeLeer } from '../auth/decorators/lecturas';
 import { ParseIdPipe } from '../utils/parse-id.pipe';
 
 @UseGuards(AuthGuard, PermissionsGuard)
@@ -12,7 +13,8 @@ import { ParseIdPipe } from '../utils/parse-id.pipe';
 export class PuntoVentaController {
     constructor(private puntoVentaService: PuntoVentaService) {}
 
-    @Permisos('puntosVenta.ver')
+    // También la piden los formularios que la usan (ver lecturas.ts)
+    @AlgunPermiso(...quienPuedeLeer('puntosVenta'))
     @Get()
     findAll() {
         return this.puntoVentaService.findAll();

@@ -22,7 +22,6 @@ const MODULO_DE_AREA: Record<string, ModuloPermiso> = {
     proveedores: "Administración",
     fuentes: "Administración",
     productos: "Administración",
-    administracion: "Administración",
     ingresos: "Administración",
     gastos: "Administración",
     buffet: "Operaciones",

@@ -33,6 +33,7 @@ import { fechaArgentina } from "../../../utils/zonaHoraria";
 import { getProductos, getProductosEvento, type Producto } from "../../../services/productosService";
 import SiPuede from "../../../ui/navegacion/SiPuede";
 import { useAuth } from "../../../context/AuthContext";
+import { puedeLeer } from "../../../utils/lecturas";
 import { cuentasCerradas } from "../administracion.config";
 
 // ── UN SOLO TIPO DE MODAL ──────────────────────────────────────────────────────
@@ -55,9 +56,10 @@ const AdministrarEventoPage = () => {
     const veGastos = puede("gastos.ver");
     const veIngresos = puede("ingresos.ver");
     const veProductos = puede("productos.ver");
-    const veRubros = puede("rubros.ver");
-    const veProveedores = puede("proveedores.ver");
-    const veFuentes = puede("fuentes.ver");
+    // Las listas de los formularios: alcanza con poder registrar o editar (ver utils/lecturas.ts)
+    const veRubros = puedeLeer(puede, "rubros");
+    const veProveedores = puedeLeer(puede, "proveedores");
+    const veFuentes = puedeLeer(puede, "fuentes");
     // El id llega por la URL: /eventos/:idEvento/administracion
     const { idEvento } = useParams();
     const id = Number(idEvento);
@@ -244,7 +246,7 @@ const AdministrarEventoPage = () => {
                             <Header
                                 titulo="Gastos"
                                 action={admiteMovimientos &&
-                                    <SiPuede permiso={["gastos.crear", "rubros.ver", "proveedores.ver"]}>
+                                    <SiPuede permiso="gastos.crear">
                                         <Btn size="sm" variant="outline" onClick={() => setModalActivo("nuevoGasto")}>
                                             + Gasto
                                         </Btn>
@@ -254,9 +256,9 @@ const AdministrarEventoPage = () => {
                             <GenericTable<GastoEvento>
                                 columns={columnasGastos}
                                 data={gastos}
-                                actions={!evento || bloqueadas || (!(puede("gastos.editar") && veRubros && veProveedores) && !puede("gastos.eliminar")) ? undefined : (row) => (
+                                actions={!evento || bloqueadas || (!puede("gastos.editar") && !puede("gastos.eliminar")) ? undefined : (row) => (
                                     <div className="flex gap-2">
-                                        <SiPuede permiso={["gastos.editar", "rubros.ver", "proveedores.ver"]}>
+                                        <SiPuede permiso="gastos.editar">
                                             <Btn variant="outline" size="sm" onClick={() => {
                                                 setGastoSeleccionado(row);
                                                 setModalActivo("editarGasto");
@@ -284,7 +286,7 @@ const AdministrarEventoPage = () => {
                             <Header
                                 titulo="Ingresos"
                                 action={admiteMovimientos &&
-                                    <SiPuede permiso={["ingresos.crear", "rubros.ver", "fuentes.ver"]}>
+                                    <SiPuede permiso="ingresos.crear">
                                         <Btn size="sm" variant="outline" onClick={() => setModalActivo("nuevoIngreso")}>
                                             + Ingreso
                                         </Btn>
@@ -294,9 +296,9 @@ const AdministrarEventoPage = () => {
                             <GenericTable<IngresoEvento>
                                 columns={columnasIngresos}
                                 data={ingresos}
-                                actions={!evento || bloqueadas || (!(puede("ingresos.editar") && veRubros && veFuentes) && !puede("ingresos.eliminar")) ? undefined : (row) => (
+                                actions={!evento || bloqueadas || (!puede("ingresos.editar") && !puede("ingresos.eliminar")) ? undefined : (row) => (
                                     <div className="flex gap-2">
-                                        <SiPuede permiso={["ingresos.editar", "rubros.ver", "fuentes.ver"]}>
+                                        <SiPuede permiso="ingresos.editar">
                                             <Btn variant="outline" size="sm" onClick={() => {
                                                 setIngresoSeleccionado(row);
                                                 setModalActivo("editarIngreso");

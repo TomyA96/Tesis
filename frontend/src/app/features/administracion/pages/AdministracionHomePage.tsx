@@ -17,6 +17,7 @@ import AgregarProductosAEventos from "../componentes/AgregarProductosAEventos";
 import { getFuentesIngreso, type FuenteIngreso } from "../../../services/fuentesIngresoService";
 import SiPuede from "../../../ui/navegacion/SiPuede";
 import { useAuth } from "../../../context/AuthContext";
+import { puedeLeer } from "../../../utils/lecturas";
 import { PERMISOS_DE_MOVIMIENTOS } from "../administracion.config";
 
 type ErrorDeCarga = {
@@ -27,11 +28,11 @@ type ErrorDeCarga = {
 
 
 const AdministracionHomePage = () => {
-    // Solo se piden las listas que el usuario puede ver
+    // Solo se piden las listas que el usuario puede usar (ver utils/lecturas.ts)
     const { puede } = useAuth();
-    const veRubros = puede("rubros.ver");
-    const veProveedores = puede("proveedores.ver");
-    const veFuentes = puede("fuentes.ver");
+    const veRubros = puedeLeer(puede, "rubros");
+    const veProveedores = puedeLeer(puede, "proveedores");
+    const veFuentes = puedeLeer(puede, "fuentes");
     // Quien solo trabaja con los productos no tiene nada que ver con gastos ni ingresos
     const titulo = PERMISOS_DE_MOVIMIENTOS.some(puede) ? "Gastos e ingresos por evento" : "Productos por evento";
     const añoActual = new Date().getFullYear();

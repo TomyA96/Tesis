@@ -10,6 +10,7 @@ import JornadaForm from "../forms/JornadaForm";
 import ListaEntradas from "../componentes/ListaEntradas";
 import ReprogramarModal from "../modales/ReprogramarModal";
 import { RUTAS } from "../../../constantes/Rutas";
+import LinkBtn from "../../../ui/componentes/LinkBtn";
 import {
   getEvento,
   getRevisionPublicacion,
@@ -377,6 +378,13 @@ const JornadaPage = () => {
           onEntradaGuardada={recargar}
         />
       </SiPuede>
+
+      {/* Sin la lista de lotes, "Ver Ventas" (que está en su encabezado) se ofrece acá */}
+      {!veEntradas && puede("ventas.ver") && estado !== "Borrador" && (
+        <LinkBtn to={RUTAS.eventos.ventas(evento.id, jornada.id)} variant="outline" size="sm" className="h-fit w-fit">
+          Ver Ventas
+        </LinkBtn>
+      )}
 
       {/* ── VENTANAS ─────────────────────────────────────────────────── */}
       {accion && (

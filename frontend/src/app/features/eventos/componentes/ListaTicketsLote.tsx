@@ -240,7 +240,7 @@ const ListaTicketsLote = ({ lote, jornada, puntos, onCambio }: ListaTicketsLoteP
                     </div>
 
                     <div className="flex flex-wrap items-end gap-2">
-                        {!suspendida && puedeAsignar && puede("puntosVenta.ver") && (
+                        {!suspendida && puedeAsignar && (
                             <>
                                 <Select
                                     label="Entregar a"

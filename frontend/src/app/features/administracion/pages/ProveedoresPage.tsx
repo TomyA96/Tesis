@@ -17,6 +17,7 @@ import { getProveedores, deleteProveedor, type Proveedor } from "../../../servic
 import { getRubros, type Rubro } from "../../../services/rubrosService";
 import SiPuede from "../../../ui/navegacion/SiPuede";
 import { useAuth } from "../../../context/AuthContext";
+import { puedeLeer } from "../../../utils/lecturas";
 
 // ── TIPOS ────────────────────────────────────────────────────────────────────
 
@@ -25,7 +26,7 @@ type ModalProveedores = "crearProveedor" | "editarProveedor" | "eliminarProveedo
 // ── COMPONENTE PRINCIPAL ─────────────────────────────────────────────────────
 const ProveedoresPage = () => {
     const { puede } = useAuth();
-    const veRubros = puede("rubros.ver");
+    const veRubros = puedeLeer(puede, "rubros");
     const [proveedores, setProveedores] = useState<Proveedor[]>([]);
     /*
         Los rubros se cargan una sola vez acá y se pasan hacia abajo: los usan el
@@ -72,7 +73,7 @@ const ProveedoresPage = () => {
                 icono={<PencilLine />}
                 seccion="Administración"
                 titulo="Proveedores"
-                acciones={<SiPuede permiso={["proveedores.crear", "rubros.ver"]}><Btn onClick={() => setActivarModal("crearProveedor")}>+ Agregar Proveedor</Btn></SiPuede>}
+                acciones={<SiPuede permiso="proveedores.crear"><Btn onClick={() => setActivarModal("crearProveedor")}>+ Agregar Proveedor</Btn></SiPuede>}
             />
             <ContenedorDatos>
 
@@ -85,9 +86,9 @@ const ProveedoresPage = () => {
                 <GenericTable<Proveedor>
                     columns={columnasProveedores}
                     data={proveedoresFiltrados}
-                    actions={!(puede("proveedores.editar") && veRubros) && !puede("proveedores.eliminar") ? undefined : (row) => (
+                    actions={!puede("proveedores.editar") && !puede("proveedores.eliminar") ? undefined : (row) => (
                         <div className="grid grid-cols-2 gap-2">
-                            <SiPuede permiso={["proveedores.editar", "rubros.ver"]}>
+                            <SiPuede permiso="proveedores.editar">
                                 <Btn
                                     size="sm"
                                     variant="outline"
