@@ -2,14 +2,21 @@ import {Injectable, OnModuleInit} from '@nestjs/common';
 import {PrismaPg} from '@prisma/adapter-pg';
 import {PrismaClient} from '@prisma/client';
 
+// Conexiones a la base que puede usar el backend a la vez (de fábrica son 10; PostgreSQL admite 100 en total)
+const CONEXIONES = 30;
+// Cuánto espera una operación a que se libere una conexión antes de avisar que hay mucha demanda (de fábrica, 2 segundos)
+const ESPERA_DE_CONEXION_MS = 8000;
+
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit {
     constructor() {
         const adapter = new PrismaPg({
             connectionString: process.env.DATABASE_URL,
+            max: CONEXIONES,
         });
         super({
             adapter,
+            transactionOptions: { maxWait: ESPERA_DE_CONEXION_MS },
             /*
                 La contraseña (su hash) no sale nunca de la base: ninguna
                 consulta la trae, aunque haga include del usuario. El único que

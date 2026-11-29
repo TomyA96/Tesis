@@ -2,6 +2,7 @@ import { ArgumentsHost, Catch, ExceptionFilter, ForbiddenException, HttpExceptio
 import type { Request, Response } from 'express';
 import { PrismaService } from '../prisma/prisma.service';
 import { registrarAuditoria } from '../auditorias/registrar';
+import { Prisma } from '@prisma/client';
 
 /*
     Filtro global de errores: Nest lo pasa por acá antes de mandar cualquier
@@ -24,6 +25,12 @@ import { registrarAuditoria } from '../auditorias/registrar';
 
 export const MENSAJE_ERROR_INESPERADO =
     'Ocurrió un error inesperado. Si se repite, avisale al administrador del sistema.';
+
+export const MENSAJE_MUCHA_DEMANDA = 'Hay mucha demanda en este momento. Probá de nuevo en unos segundos.';
+
+// Todas las conexiones a la base estaban ocupadas y no se liberó ninguna a tiempo: no se llegó a hacer nada
+const sinConexionLibre = (error: unknown) =>
+    error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2028' && error.message.includes('Unable to start a transaction');
 
 // Por código de estado: el mensaje que reemplaza al de Nest, y el nombre del error
 const POR_ESTADO: Record<number, { mensaje: string; error: string }> = {
@@ -109,6 +116,17 @@ export class FiltroErrores implements ExceptionFilter {
                 statusCode: estadoDeLibreria,
                 message: POR_ESTADO[estadoDeLibreria]?.mensaje ?? POR_ESTADO[HttpStatus.BAD_REQUEST].mensaje,
                 error: POR_ESTADO[estadoDeLibreria]?.error ?? 'Error',
+            });
+            return;
+        }
+
+        // No es un bug: se avisa que reintente (503). En la consola va una línea, no el detalle de cada una
+        if (sinConexionLibre(exception)) {
+            this.logger.warn('Mucha demanda: una operación no consiguió conexión a la base a tiempo');
+            respuesta.status(HttpStatus.SERVICE_UNAVAILABLE).json({
+                statusCode: HttpStatus.SERVICE_UNAVAILABLE,
+                message: MENSAJE_MUCHA_DEMANDA,
+                error: 'Servicio ocupado',
             });
             return;
         }
