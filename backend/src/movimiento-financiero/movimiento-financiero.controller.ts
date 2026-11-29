@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Put, Request, UseGuards } from '@nestjs/common';
 import { MovimientoFinancieroService } from './movimiento-financiero.service';
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
@@ -36,39 +36,39 @@ export class MovimientoFinancieroController {
 
     @Permisos('ingresos.crear')
     @Post('ingreso')
-    create(@Body() data: CreateIngresoDto) {
-        return this.movimientoFinancieroService.createIngreso(data)
+    create(@Body() data: CreateIngresoDto, @Request() request: any) {
+        return this.movimientoFinancieroService.createIngreso(data, request.user.sub)
     }
 
     @Permisos('ingresos.editar')
     @Put('ingreso/:id')
-    updateIngreso(@Param('id', ParseIdPipe) id: number, @Body() data: UpdateIngresoDto) {
-        return this.movimientoFinancieroService.updateIngreso(id, data)
+    updateIngreso(@Param('id', ParseIdPipe) id: number, @Body() data: UpdateIngresoDto, @Request() request: any) {
+        return this.movimientoFinancieroService.updateIngreso(id, data, request.user.sub)
     }
 
     @Permisos('ingresos.eliminar')
     @Delete('ingreso/:id')
-    deleteIngreso(@Param('id', ParseIdPipe) id: number) {
-        return this.movimientoFinancieroService.deleteIngreso(id)
+    deleteIngreso(@Param('id', ParseIdPipe) id: number, @Request() request: any) {
+        return this.movimientoFinancieroService.deleteIngreso(id, request.user.sub)
     }
 
     // ── GASTOS ───────────────────────────────────────────────────────────────
 
     @Permisos('gastos.crear')
     @Post('gasto')
-    createGasto(@Body() data: CreateGastoDto) {
-        return this.movimientoFinancieroService.createGasto(data)
+    createGasto(@Body() data: CreateGastoDto, @Request() request: any) {
+        return this.movimientoFinancieroService.createGasto(data, request.user.sub)
     }
 
     @Permisos('gastos.editar')
     @Put('gasto/:id')
-    updateGasto(@Param('id', ParseIdPipe) id: number, @Body() data: UpdateGastoDto) {
-        return this.movimientoFinancieroService.updateGasto(id, data)
+    updateGasto(@Param('id', ParseIdPipe) id: number, @Body() data: UpdateGastoDto, @Request() request: any) {
+        return this.movimientoFinancieroService.updateGasto(id, data, request.user.sub)
     }
 
     @Permisos('gastos.eliminar')
     @Delete('gasto/:id')
-    deleteGasto(@Param('id', ParseIdPipe) id: number) {
-        return this.movimientoFinancieroService.deleteGasto(id)
+    deleteGasto(@Param('id', ParseIdPipe) id: number, @Request() request: any) {
+        return this.movimientoFinancieroService.deleteGasto(id, request.user.sub)
     }
 }

@@ -4,7 +4,7 @@ import {  Prisma } from '@prisma/client';
 import { CreateUsuarioDto } from './dtos/create.usuario.dto';
 import { UpdateUsuarioDto } from './dtos/update.usuario.dto';
 import * as bcrypt from 'bcrypt'
-import { administradorActivo, bloquearAdministradores, exigirAdministradorParaBorrar, exigirAdministradorParaEditar, exigirOtroAdministrador } from './utils/administradores';
+import { administradorActivo, tienePerfilAdministrador, bloquearAdministradores, exigirAdministradorParaBorrar, exigirAdministradorParaEditar, exigirOtroAdministrador } from './utils/administradores';
 import { bloquearPermisos, permisosDelUsuario, validarPerfilesQueCambian, validarQueNoSumenTodosLosPermisos } from './utils/delegacion';
 import { cambioDeLista, describirCambios, detalleEdicion, registrarAuditoria, simple } from '../auditorias/registrar';
 
@@ -38,6 +38,11 @@ export class UsuariosService {
     // Los permisos del usuario (con el perfil Administrador, todos): ver permisosDelUsuario
     async getPermissionsUser(id: number): Promise<string[]> {
         return [...(await permisosDelUsuario(this.prisma, id))];
+    }
+
+    // Si tiene el perfil Administrador (hay reglas que solo él puede saltear)
+    esAdministrador(id: number) {
+        return tienePerfilAdministrador(this.prisma, id);
     }
 
     /*

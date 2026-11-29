@@ -33,6 +33,7 @@ import { fechaArgentina } from "../../../utils/zonaHoraria";
 import { getProductos, getProductosEvento, type Producto } from "../../../services/productosService";
 import SiPuede from "../../../ui/navegacion/SiPuede";
 import { useAuth } from "../../../context/AuthContext";
+import { cuentasCerradas } from "../administracion.config";
 
 // ── UN SOLO TIPO DE MODAL ──────────────────────────────────────────────────────
 // En lugar de 4 estados separados, uno solo controla todos los modales.
@@ -50,7 +51,7 @@ type ModalAdministrar =
 // ── PÁGINA PRINCIPAL ───────────────────────────────────────────────────────────
 const AdministrarEventoPage = () => {
     // Solo se pide y se muestra lo que el usuario puede ver
-    const { puede } = useAuth();
+    const { puede, esAdministrador } = useAuth();
     const veGastos = puede("gastos.ver");
     const veIngresos = puede("ingresos.ver");
     const veProductos = puede("productos.ver");
@@ -83,10 +84,13 @@ const AdministrarEventoPage = () => {
         Qué admite el evento según su estado, igual que el servidor: la lista de
         productos solo se arma con el evento activo; los gastos e ingresos, desde
         que se publica y también ya finalizado (hay pagos que llegan después).
+        Pasados 3 meses las cuentas se cierran y solo el Administrador toca algo.
         Mientras no cargó el evento no se ofrece ninguna de las dos cosas.
     */
     const puedeModificarLista = evento?.estado === "Activo";
-    const admiteMovimientos = !!evento && evento.estado !== "Borrador";
+    const cerradas = !!evento && cuentasCerradas(evento.fechaHoraFin);
+    const bloqueadas = cerradas && !esAdministrador;
+    const admiteMovimientos = !!evento && evento.estado !== "Borrador" && !bloqueadas;
 
     // Separadas para poder recargar solo la tabla que cambió después de registrar
     const cargarGastos = () =>
@@ -213,6 +217,15 @@ const AdministrarEventoPage = () => {
                 }
             />
             {error && <p className="rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-700">{error}</p>}
+            {/* Se explica por qué faltan los botones, y al Administrador se le avisa que está tocando cuentas cerradas */}
+            {cerradas && (veGastos || veIngresos) && (
+                <p role="status" className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                    Cuentas cerradas: pasaron más de 3 meses desde la última jornada.{" "}
+                    {esAdministrador
+                        ? "Como Administrador todavía podés corregirlas: los cambios modifican los informes y quedan en la auditoría."
+                        : "Solo el Administrador puede agregar, modificar o eliminar gastos e ingresos."}
+                </p>
+            )}
 
             {/* ── LAYOUT PRINCIPAL ────────────────────────────────────────────
                 Las tablas necesitan todo el ancho: con los productos al costado,
@@ -241,7 +254,7 @@ const AdministrarEventoPage = () => {
                             <GenericTable<GastoEvento>
                                 columns={columnasGastos}
                                 data={gastos}
-                                actions={!(puede("gastos.editar") && veRubros && veProveedores) && !puede("gastos.eliminar") ? undefined : (row) => (
+                                actions={!evento || bloqueadas || (!(puede("gastos.editar") && veRubros && veProveedores) && !puede("gastos.eliminar")) ? undefined : (row) => (
                                     <div className="flex gap-2">
                                         <SiPuede permiso={["gastos.editar", "rubros.ver", "proveedores.ver"]}>
                                             <Btn variant="outline" size="sm" onClick={() => {
@@ -281,7 +294,7 @@ const AdministrarEventoPage = () => {
                             <GenericTable<IngresoEvento>
                                 columns={columnasIngresos}
                                 data={ingresos}
-                                actions={!(puede("ingresos.editar") && veRubros && veFuentes) && !puede("ingresos.eliminar") ? undefined : (row) => (
+                                actions={!evento || bloqueadas || (!(puede("ingresos.editar") && veRubros && veFuentes) && !puede("ingresos.eliminar")) ? undefined : (row) => (
                                     <div className="flex gap-2">
                                         <SiPuede permiso={["ingresos.editar", "rubros.ver", "fuentes.ver"]}>
                                             <Btn variant="outline" size="sm" onClick={() => {

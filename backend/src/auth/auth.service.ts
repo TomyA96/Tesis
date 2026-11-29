@@ -137,10 +137,11 @@ export class AuthService {
         return { ok: true };
     }
 
-    async getMe(id: number): Promise<{user: {id: number, nombre: string, usuario: string}, permissions: string[]}> {
-        const [user, permissions] = await Promise.all([
+    async getMe(id: number): Promise<{user: {id: number, nombre: string, usuario: string}, permissions: string[], esAdministrador: boolean}> {
+        const [user, permissions, esAdministrador] = await Promise.all([
             this.userService.findOne(id),
-            this.userService.getPermissionsUser(id)
+            this.userService.getPermissionsUser(id),
+            this.userService.esAdministrador(id)
         ])
 
 
@@ -154,7 +155,8 @@ export class AuthService {
                 nombre: user.nombre,
                 usuario: user.usuario
             },
-            permissions
+            permissions,
+            esAdministrador
         }
     }
 }

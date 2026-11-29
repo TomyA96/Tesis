@@ -12,6 +12,8 @@ interface AuthContextValue {
     user: Usuario | null;
     // null mientras todavía no se trajeron del backend (distinto de "no tiene ninguno": [])
     permisos: string[] | null;
+    // Tiene el perfil Administrador (hay reglas que solo él puede saltear)
+    esAdministrador: boolean;
     // Solo sirve para decidir qué se muestra: el backend es el que valida de verdad
     puede: (permiso: string) => boolean;
     login: (usuario: string, password: string) => Promise<void>;
@@ -26,6 +28,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const [user, setUser] = useState<Usuario | null>(null)
     const [permisos, setPermisos] = useState<string[] | null>(null)
 
+    const [esAdministrador, setEsAdministrador] = useState(false)
+
     useEffect(() => {
         if (token && !user) {
             getMe()
@@ -33,6 +37,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
                     setUser(data.user);
                     setPermisos(data.permissions);
+                    setEsAdministrador(data.esAdministrador);
                 })
                 .catch(() => {
                     // Token inválido o vencido: no hay sesión que avisar, solo se limpia
@@ -50,12 +55,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // El login no devuelve los permisos: se piden con el token recién guardado
         const me = await getMe();
         setPermisos(me.permissions);
+        setEsAdministrador(me.esAdministrador);
     }
 
     const limpiarSesion = () => {
         setToken(null);
         setUser(null);
         setPermisos(null);
+        setEsAdministrador(false);
         localStorage.removeItem('token');
     }
 
@@ -71,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         token,
         user,
         permisos,
+        esAdministrador,
         puede,
         login,
         logout,

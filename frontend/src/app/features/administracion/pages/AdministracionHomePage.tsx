@@ -121,6 +121,7 @@ useEffect(() => {
                                     acciones={
                                         <AccionesCardEvento
                                             idEvento={evento.id}
+                                            finDelEvento={evento.fechaHoraFin}
                                             rubros={rubros}
                                             proveedores={proveedores}
                                             fuentes={fuentes}

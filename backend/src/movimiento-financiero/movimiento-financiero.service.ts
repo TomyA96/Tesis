@@ -1,9 +1,10 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { MovimientoFinanciero, Prisma, TipoMovimiento } from '@prisma/client';
 import { dia, describirCambios, detalleEdicion, plata, registrarAuditoria } from '../auditorias/registrar';
 import type { CodigoAccion } from '../auditorias/acciones';
 import { PrismaService } from '../prisma/prisma.service';
 import { bloquearFinanzas } from '../utils/bloqueo';
+import { tienePerfilAdministrador } from '../usuarios/utils/administradores';
 import { CreateIngresoDto } from './dtos/create.ingreso.dto';
 import { CreateGastoDto } from './dtos/create.gasto.dto';
 import { UpdateIngresoDto } from './dtos/update.ingreso.dto';
@@ -14,6 +15,8 @@ const ZONA_ARGENTINA = 'America/Argentina/Buenos_Aires';
 // Cuánto antes del evento y cuánto después se pueden fechar sus gastos e ingresos
 const MESES_ANTES = 6;
 const MESES_DESPUES = 2;
+// Pasado este plazo desde la última jornada, solo el Administrador agrega, modifica o elimina
+const MESES_DE_CORRECCION = 3;
 
 // Día "AAAA-MM-DD" de un momento, en hora argentina (una jornada a las 23hs no se corre al día siguiente)
 const diaArgentino = (momento: Date) => momento.toLocaleDateString('en-CA', { timeZone: ZONA_ARGENTINA });
@@ -74,11 +77,12 @@ export class MovimientoFinancieroService {
         }));
     }
 
-    async createIngreso(data: CreateIngresoDto) {
+    async createIngreso(data: CreateIngresoDto, idUsuario: number) {
         return this.prisma.$transaction(async (tx) => {
             // Revisar y guardar van juntos: el rubro y la fuente no cambian en el medio (ver utils/bloqueo.ts)
             await bloquearFinanzas(tx);
             await this.validarEvento(tx, data.idEvento);
+            await this.validarPlazo(tx, data.idEvento, idUsuario);
             await this.validarFecha(tx, data.idEvento, data.fecha);
             await this.validarRubro(tx, data.idRubro, 'Ingreso');
             await this.validarFuente(tx, data.idFuente, data.idRubro);
@@ -89,11 +93,12 @@ export class MovimientoFinancieroService {
         });
     }
 
-    async createGasto(data: CreateGastoDto) {
+    async createGasto(data: CreateGastoDto, idUsuario: number) {
         return this.prisma.$transaction(async (tx) => {
             // Revisar y guardar van juntos: el rubro y el proveedor no cambian en el medio (ver utils/bloqueo.ts)
             await bloquearFinanzas(tx);
             await this.validarEvento(tx, data.idEvento);
+            await this.validarPlazo(tx, data.idEvento, idUsuario);
             await this.validarFecha(tx, data.idEvento, data.fecha);
             await this.validarRubro(tx, data.idRubro, 'Gasto');
             await this.validarProveedor(tx, data.idProveedor, data.idRubro);
@@ -110,11 +115,12 @@ export class MovimientoFinancieroService {
         se toca no se vuelve a juzgar con las reglas de hoy (ej: una fuente que
         después se bloqueó no impide corregir el monto de un ingreso viejo).
     */
-    async updateIngreso(id: number, data: UpdateIngresoDto) {
+    async updateIngreso(id: number, data: UpdateIngresoDto, idUsuario: number) {
         return this.prisma.$transaction(async (tx) => {
             // Se busca con el candado puesto: si otro lo acaba de borrar, responde que no existe
             await bloquearFinanzas(tx);
             const actual = await this.buscarMovimiento(tx, id, 'Ingreso');
+            await this.validarPlazo(tx, actual.idEvento, idUsuario);
             await this.validarCambioDeFecha(tx, actual, data.fecha);
 
             const idRubroFinal = data.idRubro ?? actual.idRubro;
@@ -139,11 +145,12 @@ export class MovimientoFinancieroService {
         });
     }
 
-    async updateGasto(id: number, data: UpdateGastoDto) {
+    async updateGasto(id: number, data: UpdateGastoDto, idUsuario: number) {
         return this.prisma.$transaction(async (tx) => {
             // Se busca con el candado puesto: si otro lo acaba de borrar, responde que no existe
             await bloquearFinanzas(tx);
             const actual = await this.buscarMovimiento(tx, id, 'Gasto');
+            await this.validarPlazo(tx, actual.idEvento, idUsuario);
             await this.validarCambioDeFecha(tx, actual, data.fecha);
 
             const idRubroFinal = data.idRubro ?? actual.idRubro;
@@ -167,10 +174,11 @@ export class MovimientoFinancieroService {
         });
     }
 
-    async deleteIngreso(id: number) {
+    async deleteIngreso(id: number, idUsuario: number) {
         return this.prisma.$transaction(async (tx) => {
             await bloquearFinanzas(tx);
             const ingreso = await this.buscarMovimiento(tx, id, 'Ingreso');
+            await this.validarPlazo(tx, ingreso.idEvento, idUsuario);
             const resumen = await this.resumen(tx, ingreso);
             const eliminado = await tx.movimientoFinanciero.delete({ where: { id } });
             await this.auditar(tx, 'ingresos.eliminar', ingreso, `Eliminó ${resumen}`);
@@ -178,10 +186,11 @@ export class MovimientoFinancieroService {
         });
     }
 
-    async deleteGasto(id: number) {
+    async deleteGasto(id: number, idUsuario: number) {
         return this.prisma.$transaction(async (tx) => {
             await bloquearFinanzas(tx);
             const gasto = await this.buscarMovimiento(tx, id, 'Gasto');
+            await this.validarPlazo(tx, gasto.idEvento, idUsuario);
             const resumen = await this.resumen(tx, gasto);
             const eliminado = await tx.movimientoFinanciero.delete({ where: { id } });
             await this.auditar(tx, 'gastos.eliminar', gasto, `Eliminó ${resumen}`);
@@ -279,6 +288,26 @@ export class MovimientoFinancieroService {
                 `(desde ${MESES_ANTES} meses antes del evento hasta ${MESES_DESPUES} meses después)`,
             );
         }
+    }
+
+    /*
+        Cierre de las cuentas del evento: pasados 3 meses desde su última
+        jornada ya no se agrega, modifica ni elimina nada, para que los
+        informes de eventos viejos no cambien. El Administrador sí puede, para
+        corregir un error real, y como todo cambio queda en la auditoría. El
+        día en que se cumple el plazo todavía se puede.
+    */
+    private async validarPlazo(db: Prisma.TransactionClient, idEvento: number, idUsuario: number) {
+        const { _max } = await db.jornada.aggregate({ where: { idEvento }, _max: { fechaHoraFin: true } });
+        if (!_max.fechaHoraFin) return;
+
+        const limite = sumarMeses(diaArgentino(_max.fechaHoraFin), MESES_DE_CORRECCION);
+        if (diaArgentino(new Date()) <= limite || (await tienePerfilAdministrador(db, idUsuario))) return;
+
+        throw new ForbiddenException(
+            `Las cuentas de este evento se cerraron el ${formatoArgentino(limite)}, ${MESES_DE_CORRECCION} meses después ` +
+            'de su última jornada: solo el Administrador puede agregar, modificar o eliminar gastos e ingresos',
+        );
     }
 
     // Al editar solo se revisa si la fecha cambia: un movimiento viejo se puede corregir sin tocarla

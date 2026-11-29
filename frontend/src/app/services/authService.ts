@@ -16,6 +16,7 @@ interface LoginResponse {
 interface MeResponse {
     user: Usuario;
     permissions: string[];
+    esAdministrador: boolean;
 }
 
 export function getMe() {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../../../context/AuthContext";
-import { PERMISOS_ADMINISTRAR_EVENTO } from "../administracion.config";
+import { PERMISOS_ADMINISTRAR_EVENTO, cargaRapidaVencida, cuentasCerradas } from "../administracion.config";
 import Btn from "../../../ui/componentes/Btn";
 import LinkBtn from "../../../ui/componentes/LinkBtn";
 import { RUTAS } from "../../../constantes/Rutas";
@@ -17,6 +17,8 @@ const DURACION_AVISO_MS = 5000;
 
 type AccionesCardEventoProps = {
     idEvento: number;
+    // Fin de la última jornada: define hasta cuándo se ofrece la carga rápida
+    finDelEvento: string;
     rubros: Rubro[];
     proveedores: Proveedor[];
     fuentes: FuenteIngreso[];
@@ -27,8 +29,8 @@ type AccionesCardEventoProps = {
     pasa a CardEvent como acciones: así CardEvent no necesita recibir datos que
     no usa solo para pasárselos a los modales.
 */
-const AccionesCardEvento = ({ idEvento, rubros, proveedores, fuentes }: AccionesCardEventoProps) => {
-    const { puede } = useAuth();
+const AccionesCardEvento = ({ idEvento, finDelEvento, rubros, proveedores, fuentes }: AccionesCardEventoProps) => {
+    const { puede, esAdministrador } = useAuth();
     const [modalActivo, setModalActivo] = useState<ModalRegistrar>(null);
     const cerrarModal = () => setModalActivo(null);
 
@@ -44,6 +46,16 @@ const AccionesCardEvento = ({ idEvento, rubros, proveedores, fuentes }: Acciones
         return () => clearTimeout(temporizador);
     }, [aviso]);
 
+    const vencida = cargaRapidaVencida(finDelEvento);
+    const cerradas = !esAdministrador && cuentasCerradas(finDelEvento);
+    // Solo se le explica a quien vería alguno de los dos botones
+    const registra =
+        ["gastos.crear", "rubros.ver", "proveedores.ver"].every(puede) ||
+        ["ingresos.crear", "rubros.ver", "fuentes.ver"].every(puede);
+    // Dentro de "Administrar Evento" los botones de carga están junto a cada tabla
+    const registraAdentro =
+        ["gastos.ver", "gastos.crear"].every(puede) || ["ingresos.ver", "ingresos.crear"].every(puede);
+
     const abrirModal = (modal: ModalRegistrar) => {
         setAviso("");
         setModalActivo(modal);
@@ -51,7 +63,14 @@ const AccionesCardEvento = ({ idEvento, rubros, proveedores, fuentes }: Acciones
 
     return (
         <div className="flex flex-col gap-2">
-            <div className="flex gap-2">
+            {vencida && registra && (
+                <p className="text-center text-xs text-gray-500">
+                    {cerradas
+                        ? "Cuentas cerradas: pasaron más de 3 meses del evento."
+                        : `Pasó más de un mes del evento. ${registraAdentro ? "Cargá desde Administrar Evento." : "Pedile la carga a un responsable."}`}
+                </p>
+            )}
+            {!vencida && <div className="flex gap-2">
                 <SiPuede permiso={["gastos.crear", "rubros.ver", "proveedores.ver"]}>
                     <Btn variant="outline" size="sm" className="flex-1" onClick={() => abrirModal("nuevoGasto")}>
                         Registrar Gasto
@@ -62,7 +81,7 @@ const AccionesCardEvento = ({ idEvento, rubros, proveedores, fuentes }: Acciones
                         Registrar Ingreso
                     </Btn>
                 </SiPuede>
-            </div>
+            </div>}
             {PERMISOS_ADMINISTRAR_EVENTO.some(puede) && (
                 <LinkBtn variant="primary" size="sm" className="w-full" to={RUTAS.administracion.administrarEvento(idEvento)}>
                     Administrar Evento
