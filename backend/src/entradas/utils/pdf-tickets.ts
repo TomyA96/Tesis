@@ -6,7 +6,8 @@ import { generarQR } from './generarQR';
     nombre del evento en una franja arriba, el QR, el número con la fecha de
     la jornada y el nombre del lote. Lo usan la impresión de un lote físico
     (todos sus tickets de una vez), la boletería (los de cada venta en puerta)
-    y el email de una compra online: el diseño se cambia solo acá.
+    y el email de una compra online (un PDF por lote comprado): el diseño se
+    cambia solo acá.
 */
 export type DatosPdfTickets = {
     evento: string;
@@ -60,22 +61,14 @@ const dibujarMarco = (doc: PDFKit.PDFDocument) => {
 
 type TicketPdf = { numero: string; codigoQR: string };
 
-// Un lote con sus tickets. Una compra online puede traer varios (General y VIP, o dos jornadas)
-export type LotePdf = { datos: DatosPdfTickets; tickets: TicketPdf[] };
-
-export const pdfDeTickets = (datos: DatosPdfTickets, tickets: TicketPdf[]): Promise<Buffer> =>
-    pdfDeLotes([{ datos, tickets }]);
-
-// El mismo PDF, pero con tickets de varios lotes: cada página lleva el nombre y la fecha de su lote
-export const pdfDeLotes = async (lotes: LotePdf[]): Promise<Buffer> => {
+// Un PDF con los tickets de UN lote: una compra online con varios lotes arma uno por cada uno
+export const pdfDeTickets = async (datos: DatosPdfTickets, tickets: TicketPdf[]): Promise<Buffer> => {
     const paginas = await Promise.all(
-        lotes.flatMap(({ datos, tickets }) =>
-            tickets.map(async (ticket) => ({ datos, ticket, qr: await generarQR(ticket.codigoQR) })),
-        ),
+        tickets.map(async (ticket) => ({ ticket, qr: await generarQR(ticket.codigoQR) })),
     );
 
     const doc = new PDFDocument({ autoFirstPage: false });
-    for (const { datos, ticket, qr } of paginas) {
+    for (const { ticket, qr } of paginas) {
         const fecha = datos.fechaJornada.toLocaleDateString('es-AR', {
             day: '2-digit',
             month: '2-digit',

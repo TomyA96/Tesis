@@ -11,7 +11,7 @@ type EntradasCompradasProps = {
 /*
     Las entradas de una compra aprobada, cada una con su QR: es lo que el
     comprador muestra en la puerta (desde el celular o impreso). Las mismas
-    entradas le llegan por mail (con un PDF para imprimir): acá se le dice a
+    entradas le llegan por mail (con los PDF para imprimir): acá se le dice a
     qué email, así se da cuenta si lo escribió mal.
 */
 const EntradasCompradas = ({ idOrden, clave }: EntradasCompradasProps) => {
@@ -38,7 +38,7 @@ const EntradasCompradas = ({ idOrden, clave }: EntradasCompradasProps) => {
                 <p className="flex items-start gap-2 rounded-lg bg-blue-50 px-3 py-2 text-sm text-gray-700">
                     <Mail className="mt-0.5 h-4 w-4 shrink-0 text-marca" />
                     <span>
-                        Te las mandamos por mail a <strong>{email}</strong>, con un PDF para imprimir. Si en unos minutos no las ves,
+                        Te las mandamos por mail a <strong>{email}</strong>, con los PDF para imprimir. Si en unos minutos no las ves,
                         revisá la carpeta de spam.
                     </span>
                 </p>
