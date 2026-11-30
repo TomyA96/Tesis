@@ -18,6 +18,9 @@ import { cn } from "../../../../lib/cn";
 import {cargarAñosEventos} from "../../../utils/cargarAñosEventos";
 import { resumirJornadas } from "../utils/resumenJornadas";
 import DropdownAnio from "../../../ui/componentes/DropdownAnio";
+import { useAuth } from "../../../context/AuthContext";
+import { getDevolucionesPendientes, type DevolucionesPendientes } from "../../../services/reembolsosService";
+import { getPagosADevolver, type PagosADevolver } from "../../../services/ventasService";
 import SiPuede from "../../../ui/navegacion/SiPuede";
 
 // ── TIPOS ─────────────────────────────────────────────────────────────────────
@@ -36,6 +39,11 @@ const EventosHomePage = () => {
     const [confirmandoEliminar, setConfirmandoEliminar] = useState(false);
     const [error, setError] = useState("")
     const [pendientesCierre, setPendientesCierre] = useState<EventoPendienteDeCierre[]>([]);
+    const [devoluciones, setDevoluciones] = useState<DevolucionesPendientes["eventos"]>([]);
+    const [pagos, setPagos] = useState<PagosADevolver[]>([]);
+    const { puede } = useAuth();
+    const veReembolsos = puede("reembolsos.aprobar");
+    const veOrdenes = puede("ventas.ver");
 
     const eventosPorAño = useMemo(
         () => eventos.filter(
@@ -65,6 +73,13 @@ const EventosHomePage = () => {
             .then(setPendientesCierre)
             .catch(() => setError("No se pudieron cargar los eventos por finalizar"));
     }, [])
+
+    // Lo que falta devolver: cada consulta, solo con el permiso de su pantalla
+    useEffect(() => {
+        const fallo = () => setError("No se pudieron cargar las devoluciones pendientes");
+        if (veReembolsos) getDevolucionesPendientes().then((r) => setDevoluciones(r.eventos)).catch(fallo);
+        if (veOrdenes) getPagosADevolver().then(setPagos).catch(fallo);
+    }, [veReembolsos, veOrdenes])
 
   
 
@@ -104,7 +119,7 @@ const EventosHomePage = () => {
 
             {/* ── CARDS DE MÉTRICAS ─────────────────────────────────────────── */}
             <section aria-label="Resumen de eventos">
-                {/* Las 6 de jornadas (del año elegido) a la izquierda y el panel de eventos por finalizar al lado, ocupando las dos filas */}
+                {/* Las 6 de jornadas (del año elegido) a la izquierda y el panel de eventos con pendientes al lado, ocupando las dos filas */}
                 <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                         <Card title="Jornadas próximas"      icono={<CalendarDays />} colorIcono="green"  content={resumen.proximas} />
@@ -114,7 +129,7 @@ const EventosHomePage = () => {
                         <Card title="Jornadas suspendidas"   icono={<CalendarDays />} colorIcono="yellow" content={resumen.suspendidas} />
                         <Card title="Jornadas canceladas"    icono={<CalendarDays />} colorIcono="red"    content={resumen.canceladas} />
                     </div>
-                    <PanelPendientesCierre eventos={pendientesCierre} />
+                    <PanelPendientesCierre eventos={pendientesCierre} devoluciones={devoluciones} pagos={pagos} />
                 </div>
             </section>
 

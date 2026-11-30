@@ -9,11 +9,18 @@ import { pdfDeTickets } from './utils/pdf-tickets';
 import { NOMBRE_BOLETERIA, esNombreReservado } from './utils/boleteria';
 import { mismoNombre } from '../utils/texto';
 import { bloquearEvento } from '../utils/bloqueo';
+import { HORAS_CIERRE_VENTA_ONLINE, limiteVentaOnline } from '../jornadas/utils/venta-online';
 import { Prisma } from '@prisma/client';
 import { describirCambios, describirLote, detalleEdicion, plata, registrarAuditoria, simple } from '../auditorias/registrar';
 import type { CodigoAccion } from '../auditorias/acciones';
 
 const JORNADA_SUSPENDIDA = 'La jornada está suspendida: reprogramala para cargar entradas';
+
+// Cerrada la venta online de la jornada ya no se suman tipos de entrada: lo que se venda es en la puerta
+const VENTA_ONLINE_CERRADA =
+    `La venta online de la jornada ya cerró (${HORAS_CIERRE_VENTA_ONLINE} horas antes del inicio): ` +
+    'no se pueden crear entradas nuevas. Para vender en la puerta usá la boletería';
+const ventaOnlineCerrada = (jornada: { fechaHoraInicio: Date }) => jornada.fechaHoraInicio <= limiteVentaOnline();
 
 // La boletería tiene su propio camino: se configura desde el evento y se vende en la puerta
 const SOLO_DESDE_BOLETERIA = 'La boletería no se maneja como un lote: se configura desde «Configurar boletería» en el evento';
@@ -134,6 +141,10 @@ export class EntradasService {
             if (jornada.estado === "Suspendido") {
                 throw new ConflictException(JORNADA_SUSPENDIDA);
             }
+            // La suspendida se revisa antes: se reprograma y vuelve a tener un inicio por delante
+            if (ventaOnlineCerrada(jornada)) {
+                throw new ConflictException(VENTA_ONLINE_CERRADA);
+            }
             const ocupados = (await lugaresOcupados(tx, [jornada.id])).get(jornada.id) ?? 0;
             if (ocupados + data.cantidad > jornada.capacidad) {
                 throw new ConflictException(`La cantidad de entradas excede la capacidad de la jornada. Capacidad restante: ${jornada.capacidad - ocupados}`);
@@ -185,6 +196,10 @@ export class EntradasService {
 
                 if (jornada.estado === 'Finalizado' || jornada.estado === 'Cancelado' || jornada.estado === 'Suspendido') {
                     problemas.push(`${cual}: está ${jornada.estado.toLowerCase()}`);
+                    continue;
+                }
+                if (ventaOnlineCerrada(jornada)) {
+                    problemas.push(`${cual}: la venta online ya cerró (en la puerta se vende por boletería)`);
                     continue;
                 }
                 if (nombreOcupado.has(jornada.id)) {

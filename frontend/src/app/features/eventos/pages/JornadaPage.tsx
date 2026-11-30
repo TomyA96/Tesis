@@ -373,6 +373,7 @@ const JornadaPage = () => {
           estadoEvento={estado}
           idEvento={evento.id}
           idJornada={jornada.id}
+          fechaHoraInicio={jornada.fechaHoraInicio}
           capacidad={jornada.capacidad}
           // Una entrada nueva puede cambiar lo que falta para publicar: se recarga todo
           onEntradaGuardada={recargar}

@@ -130,6 +130,39 @@ export class ReembolsosService {
     // ── Panel (encargado con reembolsos.aprobar) ──
 
     /*
+        Lo que falta devolver, por evento, para avisarlo sin tener que entrar a
+        cada uno: las solicitudes Pendientes, en eventos de cualquier estado
+        (uno cancelado o finalizado puede seguir debiendo). Pidiendo un evento
+        suma sus vendidos sin solicitud: no son una deuda todavía (se cargan si
+        la persona se presenta), así que solos no ponen a un evento en la lista
+        general.
+    */
+    async pendientes(idEvento?: number) {
+        const [solicitudes, sinSolicitud] = await Promise.all([
+            this.prisma.reembolso.findMany({
+                where: { estado: 'Pendiente', ticket: { entrada: { jornada: { idEvento } } } },
+                select: {
+                    monto: true,
+                    ticket: { select: { entrada: { select: { jornada: { select: { evento: { select: { id: true, nombre: true } } } } } } } },
+                },
+            }),
+            idEvento === undefined
+                ? 0
+                : this.prisma.ticketEvento.count({
+                      where: { entrada: { jornada: { idEvento, estado: { in: JORNADAS_CON_DEVOLUCION } } }, estado: 'Vendido', reembolso: null, precio: { gt: 0 } },
+                  }),
+        ]);
+
+        const eventos = new Map<number, { id: number; nombre: string; solicitudes: number; monto: Prisma.Decimal }>();
+        for (const s of solicitudes) {
+            const { id, nombre } = s.ticket.entrada.jornada.evento;
+            const evento = eventos.get(id) ?? { id, nombre, solicitudes: 0, monto: new Prisma.Decimal(0) };
+            eventos.set(id, { ...evento, solicitudes: evento.solicitudes + 1, monto: evento.monto.plus(s.monto) });
+        }
+        return { eventos: [...eventos.values()], sinSolicitud };
+    }
+
+    /*
         La pantalla de un evento: sus jornadas suspendidas o canceladas (con
         cuánto queda por devolver en cada una) y todas sus solicitudes, las
         pendientes primero.

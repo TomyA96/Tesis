@@ -4,7 +4,7 @@ import { AprobarReembolsosDto, BuscarTicketsDto, RechazarReembolsoDto, Registrar
 import { AuthGuard } from '../auth/guards/auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { Permisos } from '../auth/decorators/permisos.decorator';
-import { ParseIdPipe } from '../utils/parse-id.pipe';
+import { ParseIdOpcionalPipe, ParseIdPipe } from '../utils/parse-id.pipe';
 
 /*
     Gestión de devoluciones de un evento. Todo pide reembolsos.aprobar: la
@@ -21,6 +21,12 @@ export class ReembolsosController {
     @Get()
     deEvento(@Query('idEvento', ParseIdPipe) idEvento: number) {
         return this.reembolsosService.deEvento(idEvento);
+    }
+
+    // GET /reembolsos/pendientes (todos los eventos) o ?idEvento=5
+    @Get('pendientes')
+    pendientes(@Query('idEvento', ParseIdOpcionalPipe) idEvento?: number) {
+        return this.reembolsosService.pendientes(idEvento);
     }
 
     // POST porque lleva filtros en el cuerpo (el código QR no conviene en la URL)

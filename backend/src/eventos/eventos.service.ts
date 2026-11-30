@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException, ConflictException, BadRequestException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { EstadoEvento, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateEventoDto } from './dtos/create.evento.dto';
 import { UpdateEventoDto } from './dtos/update.evento.dto';
@@ -172,12 +172,42 @@ export class EventosService {
         }
         // Con la venta online cerrada (o la jornada suspendida o cancelada) sus lotes no se ofrecen, aunque les queden tickets
         const limite = limiteVentaOnline();
+        const sinLugares = await this.jornadasSinLugares(evento.jornadas);
         const jornadas = evento.jornadas.map(({ _count, ...jornada }) => {
             const ventaOnlineAbierta = jornada.estado === 'Activo' && jornada.fechaHoraInicio > limite;
             const ventaEnPuerta = jornada.estado === 'Activo' && _count.entradas > 0;
-            return { ...jornada, ventaOnlineAbierta, ventaEnPuerta, entradas: ventaOnlineAbierta ? jornada.entradas : [] };
+            const agotada = sinLugares.has(jornada.id);
+            return { ...jornada, agotada, ventaOnlineAbierta, ventaEnPuerta, entradas: ventaOnlineAbierta ? jornada.entradas : [] };
         });
         return this.resumir({ ...evento, jornadas });
+    }
+
+    /*
+        Las jornadas activas en las que lo vendido llena la capacidad: aunque
+        tengan boletería, al público se le dice "Agotada". Cuentan los vendidos
+        (también los que ya entraron) y las reservas que siguen en plazo. Los
+        físicos que están en un local no cuentan hasta que se rinden: antes no
+        se sabe si se vendieron.
+    */
+    private async jornadasSinLugares(jornadas: { id: number; capacidad: number; estado: EstadoEvento }[]) {
+        const limite = limiteReservaVencida();
+        const llenas = await Promise.all(
+            jornadas
+                .filter((j) => j.estado === 'Activo')
+                .map(async (j) => {
+                    const vendidos = await this.prisma.ticketEvento.count({
+                        where: {
+                            entrada: { idJornada: j.id },
+                            OR: [
+                                { estado: { in: ['Vendido', 'Usado'] } },
+                                { estado: 'Reservado', orden: { expiraEn: { gt: limite } } },
+                            ],
+                        },
+                    });
+                    return vendidos >= j.capacidad ? j.id : null;
+                }),
+        );
+        return new Set(llenas.filter((id) => id !== null));
     }
 
     // Crea el evento y todas sus jornadas en una sola operación: se guarda todo o nada

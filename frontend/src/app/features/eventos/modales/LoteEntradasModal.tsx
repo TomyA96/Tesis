@@ -10,7 +10,7 @@ import { fechaCortaConDia } from "../../../utils/zonaHoraria";
 
 type LoteEntradasModalProps = {
     isOpen: boolean;
-    // Solo las que pueden recibir entradas (ni finalizadas ni canceladas), en orden
+    // Solo las que pueden recibir un lote nuevo (en borrador o activas, y con la venta online abierta), en orden
     jornadas: Jornada[];
     // Nombre a mostrar de cada jornada, por id ("Jornada N" si no tiene)
     titulos: Record<number, string>;

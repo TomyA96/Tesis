@@ -22,6 +22,7 @@ import { useAuth } from "../../../context/AuthContext";
 import LinkBtn from "../../../ui/componentes/LinkBtn";
 import { formatPrecio } from "../../../utils/formatoPrecio";
 import SiPuede from "../../../ui/navegacion/SiPuede";
+import { ventaOnlineCerrada } from "../../operaciones/utils/ventanaOperacion";
 
 // Las acciones que no tienen vuelta atrás pasan por una confirmación
 type AccionConfirmable = "publicar" | "imprimir" | "anular";
@@ -33,6 +34,8 @@ type ListarEntradasProps = {
     // idEvento solo se usa para los links a Ventas y Tickets; las entradas se crean en la jornada
     idEvento: number,
     idJornada: number,
+    // Cerrada su venta online (unas horas antes del inicio) ya no se crean tipos de entrada
+    fechaHoraInicio: string;
     capacidad: number;
     onEntradaGuardada: () => void | Promise<void>;
 }
@@ -49,7 +52,7 @@ const lugaresAsignados = (entradas: Entrada[]) =>
         0,
     );
 
-const ListaEntradas = ({ entradas: todas, idEvento, idJornada, estadoEvento, capacidad, onEntradaGuardada }: ListarEntradasProps) => {
+const ListaEntradas = ({ entradas: todas, idEvento, idJornada, estadoEvento, fechaHoraInicio, capacidad, onEntradaGuardada }: ListarEntradasProps) => {
     // La boletería no se maneja como un lote: se configura desde el evento y se muestra aparte
     const boleteria = todas.find((e) => e.esBoleteria);
     const entradas = todas.filter((e) => !e.esBoleteria);
@@ -121,13 +124,16 @@ const ListaEntradas = ({ entradas: todas, idEvento, idJornada, estadoEvento, cap
     };
 
     // Suspendida no: se le cargan entradas recién al reprogramarla (vuelve a estar activa)
-    const sePuedeCrear = estadoEvento === "Borrador" || estadoEvento === "Activo";
+    // Tampoco con la venta online cerrada: desde ahí se vende en la puerta (la misma regla del backend)
+    const abierta = estadoEvento === "Borrador" || estadoEvento === "Activo";
+    const cerrada = ventaOnlineCerrada(fechaHoraInicio);
+    const sePuedeCrear = abierta && !cerrada;
 
     return (
         <>
             <ContenedorDatos>
                 <Header
-                    titulo="Lista de Entradas"
+                    titulo="Lista de Lotes de Entradas"
                     action={
                         <div className="flex gap-2">
                             {sePuedeCrear && (
@@ -165,6 +171,12 @@ const ListaEntradas = ({ entradas: todas, idEvento, idJornada, estadoEvento, cap
                 {estadoEvento === "Suspendido" && (
                     <p className="mx-6 mt-2 rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-800">
                         La jornada está suspendida: reprogramala para cargar entradas.
+                    </p>
+                )}
+
+                {abierta && cerrada && (
+                    <p className="mx-6 mt-2 rounded-lg bg-amber-50 px-4 py-2 text-sm text-amber-800">
+                        La venta online de la jornada ya cerró: no se crean entradas nuevas. En la puerta se vende por boletería.
                     </p>
                 )}
 

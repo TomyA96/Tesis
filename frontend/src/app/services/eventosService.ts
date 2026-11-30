@@ -66,6 +66,8 @@ export interface EntradaPublica {
     antes del inicio): la pantalla la muestra como "Agotada".
 */
 export interface JornadaConEntradas extends Jornada {
+    // Lo vendido llena la capacidad de la jornada: no quedan lugares ni en la puerta
+    agotada: boolean;
     ventaOnlineAbierta: boolean;
     // Tiene la boletería configurada y habilitada: se vende en la puerta
     ventaEnPuerta: boolean;

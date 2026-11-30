@@ -230,4 +230,30 @@ export class VentasService {
             porPagina: POR_PAGINA,
         };
     }
+
+    /*
+        Compras que se cobraron sin dar entradas y todavía no se devolvieron,
+        por evento: para avisarlo sin tener que entrar a las órdenes de cada uno.
+    */
+    async pagosADevolver(idEvento?: number) {
+        const ordenes = await this.prisma.ordenCompra.findMany({
+            where: {
+                canal: 'Online',
+                pagoADevolverEn: { not: null },
+                pagoDevueltoEn: null,
+                ...(idEvento !== undefined && { detalles: { some: { entrada: { jornada: { idEvento } } } } }),
+            },
+            select: {
+                // Una compra es de un solo evento: alcanza con un renglón para saber cuál
+                detalles: { take: 1, select: { entrada: { select: { jornada: { select: { evento: { select: { id: true, nombre: true } } } } } } } },
+            },
+        });
+
+        const eventos = new Map<number, { id: number; nombre: string; pagos: number }>();
+        for (const orden of ordenes) {
+            const evento = orden.detalles[0]?.entrada.jornada.evento;
+            if (evento) eventos.set(evento.id, { ...evento, pagos: (eventos.get(evento.id)?.pagos ?? 0) + 1 });
+        }
+        return [...eventos.values()];
+    }
 }

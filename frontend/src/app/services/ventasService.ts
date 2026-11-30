@@ -123,3 +123,10 @@ export function reenviarEntradas(idOrden: number, email?: string) {
         email ? { email } : {},
     );
 }
+
+// Compras cobradas sin entradas que todavía no se devolvieron, por evento
+export type PagosADevolver = { id: number; nombre: string; pagos: number };
+
+export function getPagosADevolver(idEvento?: number) {
+    return api.get<PagosADevolver[]>(`/ventas/pagos-a-devolver${idEvento === undefined ? "" : `?idEvento=${idEvento}`}`);
+}

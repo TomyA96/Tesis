@@ -150,3 +150,14 @@ export function getDevolucionCompra(idOrden: number, clave: string) {
 export function pedirDevolucion(idOrden: number, datos: { clave: string; idsTickets: number[]; motivo?: string }) {
     return api.post<{ solicitadas: number; monto: number }>(`/devoluciones/${idOrden}`, datos);
 }
+
+// Lo que falta devolver, por evento (los montos llegan como texto)
+export interface DevolucionesPendientes {
+    eventos: { id: number; nombre: string; solicitudes: number; monto: string }[];
+    // Vendidos sin entrar y sin solicitud en jornadas suspendidas o canceladas (solo pidiendo un evento)
+    sinSolicitud: number;
+}
+
+export function getDevolucionesPendientes(idEvento?: number) {
+    return api.get<DevolucionesPendientes>(`/reembolsos/pendientes${idEvento === undefined ? "" : `?idEvento=${idEvento}`}`);
+}

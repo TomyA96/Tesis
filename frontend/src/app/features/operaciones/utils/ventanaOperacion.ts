@@ -21,6 +21,10 @@ export const HORAS_DESPUES_OPERACION = 4;
 
 const HORA_EN_MS = 60 * 60 * 1000;
 
+// Desde ese mismo momento ya no se crean entradas: lo que se venda es en la puerta
+export const ventaOnlineCerrada = (fechaHoraInicio: string, ahora: Date = new Date()) =>
+    new Date(fechaHoraInicio).getTime() - HORAS_ANTES_OPERACION * HORA_EN_MS <= ahora.getTime();
+
 type JornadaOperable = Pick<Jornada, "estado" | "fechaHoraInicio" | "fechaHoraFin">;
 
 export const estaOperable = (jornada: JornadaOperable, ahora: Date = new Date()) => {

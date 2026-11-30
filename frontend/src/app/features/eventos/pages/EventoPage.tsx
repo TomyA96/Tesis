@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import Btn from "../../../ui/componentes/Btn";
-import LinkBtn from "../../../ui/componentes/LinkBtn";
 import ContenedorDatos from "../../../ui/componentes/ContenedorDatos";
 import EncabezadoPagina, { LinkVolver } from "../../../ui/componentes/EncabezadoPagina";
 import { CalendarDays } from "lucide-react";
@@ -15,6 +14,7 @@ import TarjetaJornada from "../componentes/TarjetaJornada";
 import ResumenLotesJornada from "../componentes/ResumenLotesJornada";
 import PuntosVentaDelEvento from "../componentes/PuntosVentaDelEvento";
 import InformesDelEvento from "../componentes/InformesDelEvento";
+import DevolucionesDelEvento from "../componentes/DevolucionesDelEvento";
 import PublicarEventoModal from "../modales/PublicarEventoModal";
 import AgregarJornadasModal from "../modales/AgregarJornadasModal";
 import LoteEntradasModal from "../modales/LoteEntradasModal";
@@ -37,6 +37,7 @@ import { coloresEstadoEvento } from "../eventos.columns";
 import { nombreJornada } from "../utils/jornadaForm";
 import { fechaCortaConDia } from "../../../utils/zonaHoraria";
 import SiPuede from "../../../ui/navegacion/SiPuede";
+import { ventaOnlineCerrada } from "../../operaciones/utils/ventanaOperacion";
 
 // Qué ventana está abierta: una sola a la vez
 type ModalEvento = "editar" | "agregar" | "entradas" | "boleteria" | "publicar" | "suspender" | "finalizar" | "cancelar" | "pendientes" | null;
@@ -163,6 +164,8 @@ const EventoPage = () => {
     // Las que todavía pueden recibir entradas: ni finalizadas ni canceladas
     // Ni las suspendidas: se les cargan entradas recién al reprogramarlas (vuelven a estar activas)
     const conEntradas = jornadas.filter((j) => j.estado === "Borrador" || j.estado === "Activo");
+    // Un lote nuevo, además, solo con la venta online abierta (la boletería se configura igual)
+    const paraLotes = conEntradas.filter((j) => !ventaOnlineCerrada(j.fechaHoraInicio, ahora));
     // Las que siguen en pie están todas suspendidas: el evento está frenado y se reprograma, no se le suman fechas
     const vigentes = jornadas.filter((j) => j.estado === "Borrador" || j.estado === "Activo" || j.estado === "Suspendido");
     const todasSuspendidas = vigentes.length > 0 && vigentes.every((j) => j.estado === "Suspendido");
@@ -272,31 +275,19 @@ const EventoPage = () => {
                     <div className="flex flex-wrap gap-2">
                         {conEntradas.length > 0 && (
                             <>
-                                <SiPuede permiso="entradas.crear">
-                                    <Btn variant="outline" size="sm" onClick={() => setModal("entradas")}>
-                                        + Lote de entradas
-                                    </Btn>
-                                </SiPuede>
+                                {paraLotes.length > 0 && (
+                                    <SiPuede permiso="entradas.crear">
+                                        <Btn variant="outline" size="sm" onClick={() => setModal("entradas")}>
+                                            + Lote de entradas
+                                        </Btn>
+                                    </SiPuede>
+                                )}
                                 <SiPuede permiso={["entradas.crear", "entradas.ver"]}>
                                     <Btn variant="outline" size="sm" onClick={() => setModal("boleteria")}>
                                         Configurar boletería
                                     </Btn>
                                 </SiPuede>
                             </>
-                        )}
-                        {/* Un evento en Borrador todavía no vendió nada */}
-                        {evento.estado !== "Borrador" && puede("ventas.ver") && (
-                            <LinkBtn to={RUTAS.eventos.ordenes(evento.id)} variant="outline" size="sm">
-                                Órdenes online
-                            </LinkBtn>
-                        )}
-                        {/* También sin jornadas suspendidas o canceladas: se puede devolver por excepción */}
-                        {evento.estado !== "Borrador" && (
-                            <SiPuede permiso="reembolsos.aprobar">
-                                <LinkBtn to={RUTAS.eventos.reembolsos(evento.id)} variant="outline" size="sm">
-                                    Reembolsos
-                                </LinkBtn>
-                            </SiPuede>
                         )}
                         {!finalizado && !todasSuspendidas && (
                             <SiPuede permiso="eventos.editar">
@@ -328,6 +319,11 @@ const EventoPage = () => {
                     ))}
                 </div>
             </ContenedorDatos>
+
+            {/* ── ÓRDENES ONLINE Y REEMBOLSOS: un evento en Borrador todavía no vendió nada ── */}
+            {evento.estado !== "Borrador" && (puede("ventas.ver") || puede("reembolsos.aprobar")) && (
+                <DevolucionesDelEvento idEvento={evento.id} actualizacion={evento} />
+            )}
 
             {/* ── PUNTOS DE VENTA: a quién se le entregaron tickets y qué falta rendir ── */}
             {evento.estado !== "Borrador" && puede("rendiciones.ver") && <PuntosVentaDelEvento idEvento={evento.id} locales={locales} />}
@@ -365,7 +361,7 @@ const EventoPage = () => {
 
             <LoteEntradasModal
                 isOpen={modal === "entradas"}
-                jornadas={conEntradas}
+                jornadas={paraLotes}
                 titulos={titulos}
                 onCreado={async () => {
                     setModal(null);
