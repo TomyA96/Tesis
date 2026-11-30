@@ -126,7 +126,6 @@ const InformesHomePage = () => {
                     titulo="Gastado"
                     color="warning"
                     valor={formatPesos(totales.gastado)}
-                    descripcion={`Gastos ${formatPesos(totales.gastos)} · Comisiones ${formatPesos(totales.comisiones)}`}
                 />
                 <KpiBox
                     titulo="Ganancia"

@@ -79,7 +79,6 @@ const InformeGeneralEventoPage = () => {
                     titulo="Gastado"
                     color="warning"
                     valor={formatPesos(finanzas.gastado)}
-                    descripcion={`Gastos ${formatPesos(finanzas.gastos)} · Comisiones ${formatPesos(finanzas.comisiones)}`}
                 />
                 <KpiBox
                     titulo="Ganancia"

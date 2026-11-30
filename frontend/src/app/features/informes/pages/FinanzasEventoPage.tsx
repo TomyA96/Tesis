@@ -103,18 +103,12 @@ const FinanzasEventoPage = () => {
                 <KpiBox
                     titulo="Ingresos"
                     valor={formatPesos(f.recaudado)}
-                    descripcion={
-                        <>
-                            {`Entradas ${formatPesos(f.entradas)} · Buffet ${formatPesos(f.buffet)} · Otros ${formatPesos(f.otrosIngresos)}`}
-                            <AvisosDeDinero {...f} />
-                        </>
-                    }
+                    descripcion={<AvisosDeDinero {...f} />}
                 />
                 <KpiBox
                     titulo="Gastos"
                     color="warning"
                     valor={formatPesos(f.gastado)}
-                    descripcion={`Gastos ${formatPesos(f.gastos)} · Comisiones ${formatPesos(f.comisiones)}`}
                 />
                 <KpiBox
                     titulo="Resultado"
