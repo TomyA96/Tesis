@@ -136,7 +136,7 @@ npx prisma init
 
 Archivos que configuraste manualmente
 .env — conexión a la base de datos:
-DATABASE_URL="postgresql://postgres:1234@localhost:5432/eventos_db?schema=public"
+DATABASE_URL="postgresql://postgres:TU_CLAVE@localhost:5432/eventos_db?schema=public"
 prisma/schema.prisma — configuración de Prisma:
 prismagenerator client {
   provider = "prisma-client-js"
@@ -182,7 +182,7 @@ npx prisma generate
 
 Archivos configurados manualmente
 .env — conexión a la base de datos:
-DATABASE_URL="postgresql://postgres:1234@localhost:5432/eventos_db?schema=public"
+DATABASE_URL="postgresql://postgres:TU_CLAVE@localhost:5432/eventos_db?schema=public"
 prisma/schema.prisma — configuración de Prisma:
 prismagenerator client {
   provider = "prisma-client-js"
