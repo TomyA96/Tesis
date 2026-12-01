@@ -6,6 +6,7 @@ import { esClaveDeOrden } from '../compras/utils/clave-orden';
 import { JORNADAS_CON_DEVOLUCION, MOTIVO_NO_DEVOLVIBLE } from './utils/devoluciones';
 import { plata, registrarAuditoria } from '../auditorias/registrar';
 import { compradorDeLaCompra } from '../compras/utils/comprador';
+import { bloquearEventoCompartido } from '../utils/bloqueo';
 
 // «General #12, General #13, VIP #3» (hasta 30, para que el detalle no sea interminable)
 const listaDeTickets = (tickets: { numero: string; entrada: { descripcion: string } }[]) =>
@@ -49,8 +50,9 @@ type TicketConDatos = Prisma.TicketEventoGetPayload<{ select: typeof DATOS_TICKE
     ventas online, ver generarDevolucionesPorCancelacion), o cargadas por el
     encargado cuando la persona presenta su ticket. El encargado las aprueba
     (el ticket pasa a Reembolsado: no sirve para entrar y deja de contar en
-    la recaudación) o las rechaza. La plata se devuelve por fuera del sistema;
-    acá queda cómo.
+    la recaudación) o las rechaza (salvo las de compras online de jornadas
+    canceladas: esas corresponden siempre). La plata se devuelve por fuera
+    del sistema; acá queda cómo.
 */
 @Injectable()
 export class ReembolsosService {
@@ -436,15 +438,34 @@ export class ReembolsosService {
         });
     }
 
+    /*
+        Una compra online de una jornada cancelada no se puede rechazar: no se
+        va a hacer y se sabe quién pagó. Las de puerta y locales sí, porque se
+        cargan a mano y hay que poder sacar una cargada por error.
+    */
     async rechazar(id: number, dto: RechazarReembolsoDto, idUsuario: number) {
         return this.prisma.$transaction(async (tx) => {
+            const solicitud = await tx.reembolso.findUnique({
+                where: { id },
+                select: { ticket: { select: { entrada: { select: { jornada: { select: { id: true, idEvento: true } } } } } } },
+            });
+            if (!solicitud) throw new NotFoundException('No existe la solicitud');
+            const { id: idJornada, idEvento } = solicitud.ticket.entrada.jornada;
+            // Que la jornada no se cancele entre la revisión y el rechazo
+            await bloquearEventoCompartido(tx, idEvento);
+            const corresponde = await tx.reembolso.count({
+                where: { id, estado: 'Pendiente', ticket: { idOrden: { not: null }, entrada: { jornada: { id: idJornada, estado: 'Cancelado' } } } },
+            });
+            if (corresponde > 0) {
+                throw new ConflictException('La jornada está cancelada: la devolución de una entrada comprada online no se puede rechazar');
+            }
+
             const { count } = await tx.reembolso.updateMany({
                 where: { id, estado: 'Pendiente' },
                 data: { estado: 'Rechazado', idUsuario, fechaResolucion: new Date(), comentario: dto.comentario },
             });
             if (count === 0) {
-                const existe = await tx.reembolso.count({ where: { id } });
-                throw existe ? new ConflictException('La solicitud ya se resolvió') : new NotFoundException('No existe la solicitud');
+                throw new ConflictException('La solicitud ya se resolvió');
             }
             const rechazada = await tx.reembolso.findUniqueOrThrow({ where: { id } });
             const ticket = await tx.ticketEvento.findUniqueOrThrow({

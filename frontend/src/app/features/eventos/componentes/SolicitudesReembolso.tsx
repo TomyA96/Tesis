@@ -45,7 +45,8 @@ const medioSugerido = (elegidas: SolicitudReembolso[]): MedioDevolucion =>
     en Pendientes: es lo que hay que resolver). Las pendientes se pueden
     elegir para aprobarlas de una vez, por ejemplo todas las que generó una
     cancelación, indicando cómo se devuelve la plata. Rechazar es de a una
-    y pide el motivo. De las online se muestra el contacto del comprador.
+    y pide el motivo; las online de jornadas canceladas no se pueden rechazar.
+    De las online se muestra el contacto del comprador.
 */
 const SolicitudesReembolso = ({ idEvento, solicitudes, onCambio }: SolicitudesReembolsoProps) => {
     const [filtro, setFiltro] = useState<Filtro>("Pendiente");
@@ -173,6 +174,8 @@ const SolicitudesReembolso = ({ idEvento, solicitudes, onCambio }: SolicitudesRe
                             {visibles.map((s) => {
                                 const cliente = s.ticket.orden?.cliente;
                                 const pendiente = s.estado === "Pendiente";
+                                // Compra online de una jornada cancelada: la devolución corresponde sí o sí
+                                const rechazable = !(s.ticket.orden && s.ticket.entrada.jornada.estado === "Cancelado");
                                 return (
                                     <tr key={s.id} className="align-top">
                                         <td className="px-3 py-3">
@@ -239,17 +242,19 @@ const SolicitudesReembolso = ({ idEvento, solicitudes, onCambio }: SolicitudesRe
                                                     <Btn variant="outline" size="sm" onClick={() => abrirAprobar([s])}>
                                                         Aprobar
                                                     </Btn>
-                                                    <Btn
-                                                        variant="outline"
-                                                        size="sm"
-                                                        onClick={() => {
-                                                            setError("");
-                                                            setComentario("");
-                                                            setRechazando(s);
-                                                        }}
-                                                    >
-                                                        Rechazar
-                                                    </Btn>
+                                                    {rechazable && (
+                                                        <Btn
+                                                            variant="outline"
+                                                            size="sm"
+                                                            onClick={() => {
+                                                                setError("");
+                                                                setComentario("");
+                                                                setRechazando(s);
+                                                            }}
+                                                        >
+                                                            Rechazar
+                                                        </Btn>
+                                                    )}
                                                 </div>
                                             )}
                                         </td>
